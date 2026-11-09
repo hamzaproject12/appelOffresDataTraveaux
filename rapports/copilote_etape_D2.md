@@ -4,7 +4,7 @@
 convenu.** Le travail est commité sur la branche `copilote`. Ce rapport dit ce qui est corrigé, ce qui reste
 KO, de combien, et ce que je propose.
 
-Tests : `python -m unittest discover -s tests -t .` → **447 OK** (18 nouveaux : foule, fidélité, calibration par taille, frais fixes). `python tester_ao_ouverts.py`
+Tests : `python -m unittest discover -s tests -t .` → **448 OK** (19 nouveaux : foule, fidélité, calibration par taille, frais fixes). `python tester_ao_ouverts.py`
 → tous les contrôles passent. `serveur.py` n'est pas modifié.
 
 Commandes, dans l'ordre. Tout ce qui se règle est choisi sur 2025, jamais sur 2026.

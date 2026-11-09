@@ -390,6 +390,30 @@ class RejeuRecent(unittest.TestCase):
                          {"A": "2025-12-31", "A2": "2025-12-31"})
         with self.assertRaises(rejeu_recent.Arret):
             rejeu_recent.verifier_coefficients("2026-10-01", {"A2": {"appris_jusqu_au": "2026-10-15"}})
+
+    def test_mesure_d2_sur_les_rejeu_r(self):
+        """Étape D2 : la règle contre « toujours 0,95 » et la règle simple, sur des lignes de mesure jouées."""
+        from copilote import mesures_decision as md
+        XS = md.XS
+        lignes = [{"courbe": [max(0.02, min(0.95, 1.2 - 2.0 * (x - 0.8))) for x in XS],
+                   "gagne_grille": [x <= 1.0 + 0.01 * k for x in XS],
+                   "fixes": [x <= 1.0 + 0.01 * k for x in md.FIXES],
+                   "estimation": 5_000_000.0 * (1 + k), "nombre_prevu": 3.0 + k} for k in range(6)]
+        r = rejeu_recent.mesurer_decision_d2(lignes)
+        self.assertEqual(r["marches"], 6)
+        self.assertEqual(set(r["couts"]), {f"{c:.2f}" for c in md.COUTS})
+        un = r["couts"]["0.85"]
+        self.assertIn("regle_go", un)
+        self.assertIn("regle_simple_2025", un)
+        self.assertIsInstance(un["bat_0_95"], bool)
+        # chaque dossier déposé paie ses frais fixes
+        self.assertAlmostEqual(un["regle_go"]["frais_dh"], md.FRAIS_BACKTEST * un["regle_go"]["joues"], places=6)
+        lignes_md = rejeu_recent._rapport_decision(r)
+        self.assertTrue(any("Étape D2" in l for l in lignes_md))
+        self.assertTrue(any("0,85" in l for l in lignes_md))
+        self.assertEqual(rejeu_recent.mesurer_decision_d2([]), {"marches": 0, "frais_dh": md.FRAIS_BACKTEST,
+                                                                "marge_min": md.MARGE_MIN, "couts": {}})
+        self.assertEqual(rejeu_recent._rapport_decision({}), [])
         with self.assertRaises(rejeu_recent.Arret):
             rejeu_recent.verifier_coefficients("2026-10-01", {"A2": {}})
         rejeu_recent.verifier_coefficients("2026-10-01", mesures_probables.versions())       # les vrais fichiers
