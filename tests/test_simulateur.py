@@ -285,6 +285,192 @@ class Taux(unittest.TestCase):
         self.assertGreater(e["part"], 0.7)
 
 
+# --------------------------------------------------------------------------- 2 bis. la foule (étape D2)
+
+class Foule(unittest.TestCase):
+    """Les offres posées sur l'estimation : part par société, forme du segment, tirage du simulateur."""
+
+    def setUp(self):
+        self.mem, self.ctx = memoire_taux()
+        self.r = {**taux.DEFAUT, "min_segment": 5, "k_moyenne": 0.0, "k_sigma": 0.0, "k_foule": 0.0}
+
+    def test_bornes_et_classes(self):
+        r = taux.DEFAUT
+        self.assertTrue(taux.est_foule(0.995, r) and taux.est_foule(1.0, r) and taux.est_foule(1.0049, r))
+        self.assertFalse(taux.est_foule(0.9949, r) or taux.est_foule(1.005, r) or taux.est_foule(1.02, r))
+        self.assertEqual(taux.classe_foule(0.995, r), 0)
+        self.assertEqual(taux.classe_foule(1.0, r), 10)
+        self.assertEqual(taux.classe_foule(1.00499, r), 19)
+
+    def test_forme_du_segment_cumulee_et_croissante(self):
+        seg = taux.segment(self.mem, self.ctx, self.r)
+        f = seg["foule"]
+        self.assertGreater(f["p"], 0.0)
+        self.assertEqual(f["cumul"][-1], 1.0)
+        self.assertEqual(f["cumul"], sorted(f["cumul"]))
+        # les offres à 1,00 sortent de la loi « hors foule »
+        self.assertEqual(seg["hors_foule"]["offres"] + seg["foule"]["n"], seg["offres"])
+        self.assertFalse([q for q in seg["hors_foule"]["quantiles"] if taux.est_foule(q, self.r)])
+        self.assertNotAlmostEqual(seg["hors_foule"]["moyenne"], seg["moyenne"])
+
+    def test_part_par_societe(self):
+        seg = taux.segment(self.mem, self.ctx, self.r)
+        sims = taux.Similarites()
+        reg = taux.profil(self.mem, self.ctx, "reg", seg, sims, self.r)          # 6 offres à 0,90
+        self.assertEqual(reg["foule"]["p_brut"], 0.0)
+        self.assertAlmostEqual(reg["hors_foule"]["mu"], reg["mu"])
+        x0 = taux.profil(self.mem, self.ctx, "x0", seg, sims, self.r)            # une seule offre, à 1,00
+        self.assertEqual(x0["foule"]["p_brut"], 1.0)
+        self.assertEqual(x0["hors_foule"]["n"], 0)
+        self.assertAlmostEqual(x0["hors_foule"]["mu"], seg["hors_foule"]["moyenne"])
+        # k_foule rapproche la part observée de celle du segment
+        avec_k = taux.profil(self.mem, self.ctx, "x0", seg, sims, {**self.r, "k_foule": 3.0})
+        self.assertLess(avec_k["foule"]["p"], 1.0)
+        self.assertGreater(avec_k["foule"]["p"], seg["foule"]["p"])
+
+    def test_effet_de_marche_sans_la_foule(self):
+        """Des marchés où tout le monde est à 1,00 ne disent rien du niveau : ils n'entrent pas dans σ_marché."""
+        rng = random.Random(4)
+        unites, fiches = [], {}
+        for k in range(60):
+            choc = rng.gauss(0, 0.05)
+            unites.append(unite(f"a{k}", f"2025{1 + k // 28:02d}{1 + k % 28:02d}",
+                                [(f"s{j}", 100 * (0.9 + 0.02 * j + choc + rng.gauss(0, 0.02))) for j in range(6)], "s0"))
+        seuls = probables.Memoire(unites, {u.identifiant: SimpleNamespace(quals=frozenset(), texte="pistes")
+                                           for u in unites})
+        for k in range(60):
+            unites.append(unite(f"f{k}", f"2025{7 + k // 28:02d}{1 + k % 28:02d}",
+                                [(f"s{j}", 100.0) for j in range(6)], "s0"))
+        for u in unites:
+            fiches[u.identifiant] = SimpleNamespace(quals=frozenset(), texte="pistes")
+        avec = probables.Memoire(unites, fiches)
+        a = taux.effet_marche(seuls, len(seuls.unites), taux.DEFAUT)
+        b = taux.effet_marche(avec, len(avec.unites), taux.DEFAUT)
+        self.assertEqual(a["marches"], b["marches"])               # les 60 marchés de foule sont écartés
+        self.assertAlmostEqual(a["sigma"], b["sigma"], delta=0.002)
+        self.assertAlmostEqual(b["sigma"], 0.05, delta=0.012)
+
+    def test_le_simulateur_tire_dans_la_foule(self):
+        cas = next(c for c in CAS if c["nom"] == "D2 : foule très forte")
+        mo = simulateur.preparer(json.loads(json.dumps(cas["modele"])))
+        g = simulateur.Generateur(1)
+        taux_tires = [simulateur.taux_foule(g, mo["foule"]) for _ in range(20000)]
+        self.assertTrue(all(0.995 < t < 1.005 for t in taux_tires))
+        pic = sum(1 for t in taux_tires if abs(t - 1.0) < 0.0006) / len(taux_tires)
+        self.assertAlmostEqual(pic, 0.1752, delta=0.02)       # les deux classes de la bande de 1,000
+        offres = []
+        for _ in range(300):
+            offres += simulateur._scenario(g, mo)[0]
+        dedans = sum(1 for t in offres if 0.995 <= t < 1.005) / len(offres)
+        self.assertGreater(dedans, 0.6)
+
+    def test_sans_cle_foule_rien_n_est_tire_de_plus(self):
+        mu, sp, md = 0.97, 0.03, 0.01
+        a = simulateur.Generateur(12)
+        attendu = mu + md + sp * a.normale()
+        b = simulateur.Generateur(12)
+        self.assertEqual(simulateur.tirer_taux(b, None, 0.9, mu, sp, md), attendu)
+
+    def test_le_taux_saisi_deplace_le_taux_hors_foule(self):
+        cas = next(c for c in CAS if c["nom"] == "D2 : foule très forte")
+        mo = json.loads(json.dumps(cas["modele"]))
+        s0 = mo["societes"][0]
+        avant, affiche = s0["mu"], s0["mu_affiche"]
+        mod = simulateur.appliquer(mo, {s0["cle"]: {"mu": affiche + 0.05}})["societes"][0]
+        self.assertAlmostEqual(mod["mu"], avant + 0.05)
+        self.assertAlmostEqual(mod["mu_affiche"], affiche + 0.05)
+        self.assertEqual(mod["foule_p"], s0["foule_p"])
+
+
+# --------------------------------------------------------------------------- 2 ter. fidélité et calibration (D2)
+
+class Fidelite(unittest.TestCase):
+    """La mesure de fidélité de la distribution des offres et le choix du nombre de tranches de calibration."""
+
+    def test_tranches_de_taux(self):
+        from copilote import mesures_simulation as ms
+        self.assertEqual(len(ms.libelles_tranches()), len(ms.TRANCHES_TAUX) + 1)
+        self.assertEqual(ms.classe_taux(0.5), 0)
+        self.assertEqual(ms.classe_taux(1.0), 5)            # la bande de 1,000 : 0,9995 à 1,0005
+        self.assertEqual(ms.classe_taux(1.0004), 5)
+        self.assertEqual(ms.classe_taux(1.0006), 6)
+        self.assertEqual(ms.classe_taux(2.0), len(ms.TRANCHES_TAUX))
+        self.assertEqual(sum(ms.distribution([0.5, 1.0, 1.0006, 3.0])), 4)
+
+    def test_fidelite_compare_les_parts(self):
+        from copilote import mesures_simulation as ms
+        lignes = [{"tranches_simulees": ms.distribution([1.0, 1.0, 1.01, 1.2]),
+                   "tranches_reelles": ms.distribution([1.0, 1.01, 1.01, 1.2])}]
+        f = ms.fidelite(lignes)
+        self.assertEqual(len(f), len(ms.TRANCHES_TAUX) + 1)
+        self.assertAlmostEqual(sum(b["part_simulee"] for b in f), 1.0, places=3)
+        pic = next(b for b in f if b["tranche"].startswith("0.9995"))
+        self.assertAlmostEqual(pic["ecart_points"], 25.0, places=1)       # 50 % simulé contre 25 % réel
+
+    def test_offres_simulees_restent_dans_la_foule_quand_tout_le_monde_y_est(self):
+        from copilote import mesures_simulation as ms
+        mo = json.loads(json.dumps(next(c for c in CAS if c["nom"] == "D2 : foule très forte")["modele"]))
+        for s in mo["societes"]:
+            s["foule_p"] = 1.0
+            for cle in ("avec", "sans"):
+                if s.get(cle):
+                    s[cle]["foule_p"] = 1.0
+        mo["inconnues"]["foule_p"] = 1.0
+        offres = ms.offres_simulees(mo, 100)
+        self.assertTrue(offres)
+        bas, haut = mo["foule"]["bas"], mo["foule"]["haut"]
+        dedans = [t for t in offres if bas <= t < haut]
+        # seules les offres d'un groupe « venu pour gagner » échappent à la foule : elles se calent sur l'offre
+        # du chef de file, pas sur l'estimation.
+        self.assertGreater(len(dedans) / len(offres), 0.9)
+
+    def test_nombre_de_tranches_choisi_par_validation_croisee(self):
+        """Quand la chance réelle ne dépend pas du nombre prévu, la validation croisée garde une seule tranche."""
+        from copilote import mesures_simulation as ms
+        xs = simulateur.grille()
+        rng = random.Random(5)
+        courbes = []
+        for k in range(40):
+            brute = [max(0.001, min(0.999, 0.9 - 0.8 * (x - 0.8) / 0.4)) for x in xs]
+            # l'issue réelle suit la chance simulée, sans aucun lien avec le nombre prévu
+            courbes.append({"courbe_brute": brute, "gagne_grille": [rng.random() < c for c in brute],
+                            "nombre_prevu": rng.uniform(1, 20)})
+        n, essais = ms.choisir_tranches(courbes, candidats=(1, 2, 3), blocs=4)
+        self.assertEqual(n, 1)
+        self.assertEqual([e["tranches"] for e in essais], [1, 2, 3])
+        self.assertTrue(all(e["blocs"] == 4 for e in essais))
+
+    def test_la_taille_du_marche_entre_dans_la_calibration(self):
+        """Étape D2 : à chance simulée égale, un gros marché se gagne plus souvent (termes e et f)."""
+        table = {"bornes": [], "a": [0.0], "b": [1.0], "g": [-2.0], "h": [-10.0], "e": [0.5], "f": [0.2]}
+        xs = [0.98, 1.00, 1.04]
+        brute = [0.4, 0.4, 0.4]
+        petit = simulateur.calibrer(brute, table, 5.0, xs, 1_000_000.0)
+        gros = simulateur.calibrer(brute, table, 5.0, xs, 100_000_000.0)
+        self.assertTrue(all(g > p for g, p in zip(gros, petit)), (petit, gros))
+        # sans estimation, le terme de taille vaut 0 ; sans e/f/h, on retrouve la table de C2
+        sans = simulateur.calibrer(brute, table, 5.0, xs)
+        self.assertAlmostEqual(sans[1], simulateur.logistique(math.log(0.4 / 0.6)), places=12)
+        c2 = simulateur.calibrer(brute, {"bornes": [], "a": [0.0], "b": [1.0], "g": [-2.0]}, 5.0, xs, 1e9)
+        self.assertAlmostEqual(c2[0], simulateur.logistique(math.log(0.4 / 0.6) - 2.0 * (0.98 - 1.0)), places=12)
+        self.assertEqual(simulateur.taille_marche(None), 0.0)
+        self.assertAlmostEqual(simulateur.taille_marche(10_000_000.0), 1.0, places=12)
+
+    def test_la_calibration_a_le_nombre_de_tranches_demande(self):
+        from copilote import mesures_simulation as ms
+        xs = simulateur.grille()
+        rng = random.Random(6)
+        courbes = []
+        for k in range(30):
+            brute = [max(0.001, min(0.999, rng.uniform(0.2, 0.8))) for _ in xs]
+            courbes.append({"courbe_brute": brute, "gagne_grille": [rng.random() < c for c in brute],
+                            "nombre_prevu": 2.0 + 0.5 * k})
+        for nt in (1, 2, 4):
+            tab = ms.calibration_logistique(courbes, tranches=nt, pas=40)
+            self.assertEqual(len(tab["a"]), nt, nt)
+            self.assertEqual(len(tab["bornes"]), nt - 1, nt)
+
+
 # --------------------------------------------------------------------------- 3. dossier, prévision figée, vérité, page
 
 class Dossier(Api):

@@ -42,3 +42,8 @@ diagnostic_ocr.txt
 *.rar
 *.7z
 *.tmp
+
+# Les courbes de chance gardées entre deux mesures (étape D2) : 15 à 30 Mo de pickle, refaites
+# par « python -m copilote.mesures_decision courbes ». Les essais intermédiaires non plus.
+rapports/*.pkl
+rapports/copilote_etape_C_essai_*.json

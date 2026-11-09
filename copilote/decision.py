@@ -3,11 +3,14 @@
 Deux copies identiques : ce fichier (backtest, prévisions figées) et statique/decision.js (la page, qui recalcule à
 chaque modification). tests/cas_decision.json les compare.
 
-Tout est en part de l'estimation E (taux) : coût c = coût en DH / E, prix x, gain espéré (x − c) × chance(x) où la
-chance est la chance CALIBRÉE de l'étape C2 (hypothèse : les concurrents gardent leur comportement habituel).
+Tout est en part de l'estimation E (taux) : coût c = coût en DH / E, prix x, gain espéré NET
+(x − c) × chance(x) − frais / E, où la chance est la chance CALIBRÉE de l'étape C2 (hypothèse : les concurrents
+gardent leur comportement habituel) et `frais` les frais fixes de la soumission en DH (étape D2 : préparation du
+dossier et immobilisation de la caution provisoire, copilote/entreprise.py, frais_fixes). Les frais fixes ne
+déplacent pas le prix recommandé (une constante retirée partout) : ils déclassent les AO qui ne les couvrent pas.
 
     plage de prix   de max(plancher ; c × (1 + marge minimale)) à plafond      (0,82 ; 1,20)
-    prix recommandé le maximum du gain espéré lissé (±0,005, comme la zone de C2) dans cette plage
+    prix recommandé le maximum du gain espéré net lissé (largeur réglée sur 2025) dans cette plage
     zone            autour de lui, là où le gain lissé reste ≥ 90 % du maximum, dans la plage
     meilleure chance le maximum de la chance lissée à partir du plancher (le point de C2), donné pour comparaison
 
@@ -75,14 +78,16 @@ def _autour(lisse: list[float], jm: int, j0: int, j1: int, seuil: float) -> tupl
     return a, b
 
 
-def _point(xs, chance, c, E, j) -> dict:
+def _point(xs, chance, c, E, j, frais_dh: float = 0.0) -> dict:
+    """Un prix de la grille : sa chance, sa marge, et son gain espéré NET des frais fixes."""
     x = xs[j]
+    brut = (x - c) * chance[j]
     return {"x": x, "indice": j, "chance": chance[j], "marge": x - c, "marge_dh": (x - c) * E,
-            "marge_pct": (x - c) / c if c > 0 else None, "gain": (x - c) * chance[j],
-            "gain_dh": (x - c) * chance[j] * E}
+            "marge_pct": (x - c) / c if c > 0 else None, "gain_brut": brut, "gain_brut_dh": brut * E,
+            "gain": brut - (frais_dh / E if E else 0.0), "gain_dh": brut * E - frais_dh, "frais_dh": frais_dh}
 
 
-def regle_simple(xs, chance, c, E, xmin, xmax, reg, prevu):
+def regle_simple(xs, chance, c, E, xmin, xmax, reg, prevu, frais_dh: float = 0.0):
     """La « règle simple apprise sur 2025 » : le meilleur taux fixe de la tranche de cet AO (selon le nombre prévu de
     concurrents ; toutes tranches si on ne le connaît pas), pour NOTRE coût, parmi les taux permis (de xmin à xmax). Sa chance,
     sa marge et son gain espéré sont ceux de cet AO, lus sur la même courbe que les autres lignes."""
@@ -101,26 +106,29 @@ def regle_simple(xs, chance, c, E, xmin, xmax, reg, prevu):
             meilleur = (g, xk)
     if meilleur is None:
         return None
-    pt = _point(xs, chance, c, E, indice_de(xs, meilleur[1]))
+    pt = _point(xs, chance, c, E, indice_de(xs, meilleur[1]), frais_dh)
     pt.update(cle="fixe", libelle=tranche["libelle"], appris_sur=rs["appris_sur"], marches_appris=tranche["marches"])
     return pt
 
 
 def evaluer(xs: list[float], chance: list[float], estimation: float, cout_dh: float, marge_min: float,
-            reg: dict | None = None, prevu: float | None = None) -> dict:
+            reg: dict | None = None, prevu: float | None = None, frais_dh: float = 0.0) -> dict:
     """La plage de prix, le prix recommandé, la zone, le point de meilleure chance et le tableau de choix.
-    `prevu` (nombre prévu de concurrents) ne sert qu'à ajouter au tableau la ligne « règle simple apprise sur 2025 »."""
+    `prevu` (nombre prévu de concurrents) ne sert qu'à ajouter au tableau la ligne « règle simple apprise sur 2025 ».
+    `frais_dh` : les frais fixes de la soumission, retirés de chaque gain espéré (étape D2)."""
     reg = reg or charger_reglages()
     p = reg["plage"]
     n = len(xs)
     c = cout_dh / estimation
+    f = frais_dh / estimation if estimation else 0.0
     xmin = max(p["plancher"], c * (1 + marge_min))
     xmax = p["plafond"]
     j0 = next((j for j in range(n) if xs[j] >= xmin - EPS), n)
     j1 = max((j for j in range(n) if xs[j] <= xmax + EPS), default=-1)
     ev = {"cout": c, "cout_dh": cout_dh, "estimation": estimation, "marge_min": marge_min, "xmin": xmin, "xmax": xmax,
+          "frais_dh": frais_dh, "frais": f,
           "vide": j0 > j1, "reco": None, "zone": None, "meilleur_gain": None, "meilleure_chance": None, "tableau": []}
-    gains = [(xs[j] - c) * chance[j] for j in range(n)]
+    gains = [(xs[j] - c) * chance[j] - f for j in range(n)]
     if not ev["vide"]:
         k = reg["lissage"]
         lisse = lisser(gains, k)
@@ -128,13 +136,13 @@ def evaluer(xs: list[float], chance: list[float], estimation: float, cout_dh: fl
         for j in range(j0 + 1, j1 + 1):
             if gains[j] > gains[jb]:
                 jb = j
-        ev["meilleur_gain"] = _point(xs, chance, c, estimation, jb)
+        ev["meilleur_gain"] = _point(xs, chance, c, estimation, jb, frais_dh)
         jm = j0
         for j in range(j0 + 1, j1 + 1):
             if lisse[j] > lisse[jm]:
                 jm = j
         if lisse[jm] > 0:
-            ev["reco"] = {**_point(xs, chance, c, estimation, jm), "gain_lisse": lisse[jm]}
+            ev["reco"] = {**_point(xs, chance, c, estimation, jm, frais_dh), "gain_lisse": lisse[jm]}
             a, b = _autour(lisse, jm, j0, j1, reg["zone_part"] * lisse[jm])
             ev["zone"] = {"de": xs[a], "a": xs[b]}
     # Le point de meilleure chance, comme la zone de C2 : maximum de la chance lissée à partir du plancher.
@@ -144,19 +152,19 @@ def evaluer(xs: list[float], chance: list[float], estimation: float, cout_dh: fl
     for j in range(jp + 1, n):
         if ls[j] > ls[jc]:
             jc = j
-    mc = _point(xs, chance, c, estimation, jc)
+    mc = _point(xs, chance, c, estimation, jc, frais_dh)
     mc["sous_marge"] = xs[jc] < xmin - EPS
     ev["meilleure_chance"] = mc
     lignes = [{"cle": f"{x:g}", "x": x} for x in reg["table_choix"]]
     if ev["reco"]:
         lignes.append({"cle": "reco", "x": ev["reco"]["x"]})
     for l in lignes:
-        pt = _point(xs, chance, c, estimation, indice_de(xs, l["x"]))
+        pt = _point(xs, chance, c, estimation, indice_de(xs, l["x"]), frais_dh)
         pt.update(cle=l["cle"], hors_plage=pt["x"] < p["plancher"] - EPS or pt["x"] > xmax + EPS,
                   sous_marge=pt["x"] < c * (1 + marge_min) - EPS, alerte=pt["x"] < p["alerte"] - EPS)
         ev["tableau"].append(pt)
     if not ev["vide"]:
-        fixe = regle_simple(xs, chance, c, estimation, xmin, xmax, reg, prevu)
+        fixe = regle_simple(xs, chance, c, estimation, xmin, xmax, reg, prevu, frais_dh)
         if fixe:
             fixe.update(hors_plage=False, sous_marge=False, alerte=fixe["x"] < p["alerte"] - EPS)
             ev["tableau"].append(fixe)
@@ -249,6 +257,14 @@ def decider(ev: dict, elig: dict | None, signaux: dict | None, reg: dict | None 
             baisser(ETUDIER)
         else:
             dire("gain_ok", "ok", gain=reco["gain"], gain_dh=reco["gain_dh"], x=reco["x"], prix_dh=reco["x"] * E)
+        # Étape D2 : le gain espéré doit aussi dépasser un seuil en dirhams (un petit marché peut donner un bon
+        # pourcentage et trois sous).
+        if reco["gain_dh"] < reg["gain"]["go_dh"]:
+            dire("gain_petit_dh", "attention", gain_dh=reco["gain_dh"], seuil_dh=reg["gain"]["go_dh"], x=reco["x"])
+            baisser(ETUDIER)
+        if ev.get("frais_dh"):
+            dire("frais_fixes", "info", frais_dh=ev["frais_dh"], gain_brut_dh=reco["gain_brut_dh"],
+                 gain_dh=reco["gain_dh"])
         dire("marge", "info", marge_dh=reco["marge_dh"], marge_pct=reco["marge_pct"], marge_min=ev["marge_min"])
         if reco["x"] < reg["plage"]["alerte"] - EPS:
             dire("proche_seuil", "attention", x=reco["x"], alerte=reg["plage"]["alerte"])

@@ -21,6 +21,15 @@ rejeu.limite_pour pour un REJEU, Memoire.coupe).
    σ²_propre = σ² − σ²_marché.
 4. Membres d'un groupe : deux profils (chef de file présent / absent), l'écart habituel à l'offre du chef
    (marchés communs, et victoires du chef), la fréquence de présence sur les victoires du chef.
+5. La FOULE (étape D2) : 33,7 % des offres de la base tombent entre 0,995 et 1,005 fois l'estimation, avec un
+   pic sur la bande de 1,000 ; ces offres-là sont posées SUR l'estimation, pas autour de la moyenne de la
+   société. Elles sont donc sorties des lois ci-dessus et comptées à part :
+       p_foule = (n_eff · part observée + k_foule · part du segment) / (n_eff + k_foule)
+   μ et σ de la société sont alors mesurés sur ses seules offres HORS foule (champ `hors_foule`) ; les μ et σ
+   affichés ne changent pas (toutes ses offres). Le segment porte les deux : `hors_foule` (moyenne, σ,
+   quantiles) et `foule` (part et forme, en 20 classes de 0,0005 de 0,995 à 1,005, cumulées pour le tirage).
+   Le simulateur tire d'abord « dans la foule ou non », et une offre de foule n'est décalée ni par l'effet de
+   marché ni par d(N) : elle est ancrée sur l'estimation.
 
 Réglages appris sur 2025 : copilote/simulation.json (python -m copilote.mesures_simulation ajuster).
 """
@@ -51,20 +60,25 @@ DEFAUT = {
     "quantiles": 41,            # quantiles du segment transmis au simulateur
     "lissage_ecart": 2.0,       # écart au chef : rapproché de la différence des moyennes
     "lissage_presence": 2.0,    # présence sur les victoires du chef : rapprochée de p(venir)
+    "foule_bas": 0.995,         # la foule : offres posées sur l'estimation (étape D2). La bande apprise sur
+    "foule_haut": 1.005,        # 2025 est plus large (0,98 à 1,04, simulation.json) : ces valeurs ne servent
+    "foule_classes": 20,        # qu'à défaut de fichier. Classes de 0,0005.
+    "k_foule": 3.0,             # rapprochement de la part de foule vers celle du segment
 }
 TRANCHES_MONTANT = (1e6, 3e6, 1e7)          # dirhams : < 1 M, 1–3 M, 3–10 M, ≥ 10 M
 Z90 = 1.2815515655446004
 
 
 def charger_simulation(chemin: Path | None = None) -> dict:
-    """La section « simulation » de simulation.json : facteur de l'effet de marché et table de calibration de la
-    chance de gagner, appris sur 2025 (python -m copilote.mesures_simulation calibrer)."""
+    """La section « simulation » de simulation.json : facteur de l'effet de marché, échelle de la forme des offres
+    (étape D2) et table de calibration de la chance de gagner, appris sur 2025
+    (python -m copilote.mesures_simulation forme, puis calibrer)."""
     try:
         with open(chemin or FICHIER, encoding="utf-8") as f:
             lu = json.load(f)
     except OSError:
         lu = {}
-    return {"facteur_marche": 1.0, "calibration": None, **(lu.get("simulation") or {})}
+    return {"facteur_marche": 1.0, "calibration": None, "forme_echelle": 1.0, **(lu.get("simulation") or {})}
 
 
 def charger_reglages(chemin: Path | None = None) -> dict:
@@ -125,6 +139,38 @@ def _moy_var(valeurs: list[float], poids: list[float] | None = None) -> tuple[fl
     return m, var
 
 
+# --------------------------------------------------------------------------- la foule (étape D2)
+
+def est_foule(t: float, r: dict) -> bool:
+    """Une offre posée sur l'estimation : de foule_bas à foule_haut (0,995 à 1,005 par défaut, borne haute
+    exclue, comme la mesure de la base)."""
+    return r["foule_bas"] - 1e-9 <= t < r["foule_haut"]
+
+
+def classe_foule(t: float, r: dict) -> int:
+    n = int(r["foule_classes"])
+    pas = (r["foule_haut"] - r["foule_bas"]) / n
+    return min(n - 1, max(0, int(math.floor((t - r["foule_bas"]) / pas))))
+
+
+def forme_foule(valeurs: list[float], r: dict) -> dict:
+    """La forme de la foule : les parts CUMULÉES de ses classes. Le simulateur tire un seul nombre au hasard et
+    prend le centre de la classe atteinte (même opération en JavaScript : simulateur.js, tauxFoule)."""
+    n = int(r["foule_classes"])
+    h = [0.0] * n
+    for v in valeurs:
+        h[classe_foule(v, r)] += 1.0
+    if not sum(h):
+        h[classe_foule(1.0, r)] = 1.0                  # aucune offre de foule : tout le poids sur la bande de 1,000
+    s = sum(h)
+    cumul, c = [], 0.0
+    for v in h:
+        c += v / s
+        cumul.append(c)
+    cumul[-1] = 1.0
+    return {"n": len(valeurs), "classes": n, "bas": r["foule_bas"], "haut": r["foule_haut"], "cumul": cumul}
+
+
 # --------------------------------------------------------------------------- effet de marché
 
 def effet_marche(mem: Memoire, n: int, r: dict | None = None) -> dict:
@@ -141,7 +187,8 @@ def effet_marche(mem: Memoire, n: int, r: dict | None = None) -> dict:
     par_societe: dict[str, list[float]] = {}
     lignes = []
     for i in range(n):
-        t = _taux_unite(mem, i, r)
+        # Les offres de foule sont posées sur l'estimation : elles ne disent rien du niveau du marché (D2).
+        t = {k: v for k, v in _taux_unite(mem, i, r).items() if not est_foule(v, r)}
         if t:
             lignes.append((t, len(mem.presents[i])))
         for k, v in t.items():
@@ -220,8 +267,16 @@ def segment(mem: Memoire, ctx: Contexte, r: dict | None = None) -> dict:
     q = int(r["quantiles"])
     quantiles = [_quantile(v, k / (q - 1)) for k in range(q)]
     m, var = _moy_var(v)
+    # Étape D2 : le segment porte aussi sa part de foule (et sa forme) et sa loi HORS foule, celle que le
+    # simulateur décale par l'effet de marché.
+    dans = [x for x in v if est_foule(x, r)]
+    hors = [x for x in v if not est_foule(x, r)] or v
+    mh, varh = _moy_var(hors)
     return {"niveau": nom, "offres": len(v), "moyenne": m, "sigma": math.sqrt(var), "quantiles": quantiles,
-            "famille": fam, "tranche": libelle_tranche(tr)}
+            "famille": fam, "tranche": libelle_tranche(tr),
+            "hors_foule": {"offres": len(hors), "moyenne": mh, "sigma": math.sqrt(varh),
+                           "quantiles": [_quantile(hors, k / (q - 1)) for k in range(q)]},
+            "foule": {"p": len(dans) / len(v), **forme_foule(dans, r)}}
 
 
 def _quantile(tries: list[float], p: float) -> float:
@@ -278,19 +333,39 @@ def profil(mem: Memoire, ctx: Contexte, cle: str, seg: dict, sims: Similarites, 
         w, s, age, chez = _poids(mem, ctx, i, sims, ctx.acheteur_cles, r)
         lignes.append((i, t, w, s, age, chez))
     mu_s, s_s = seg["moyenne"], seg["sigma"]
-    if not lignes:
-        mu, var, ne, m_brut, v_brut = mu_s, s_s ** 2, 0.0, None, None
-    else:
-        m_brut, v_brut = _moy_var([l[1] for l in lignes], [l[2] for l in lignes])
-        sw = sum(l[2] for l in lignes)
-        ne = sw * sw / sum(l[2] ** 2 for l in lignes)
-        mu = (ne * m_brut + r["k_moyenne"] * mu_s) / (ne + r["k_moyenne"])
-        var = (ne * v_brut + r["k_sigma"] * s_s ** 2) / (ne + r["k_sigma"])
+
+    def rapprocher(sous: list[tuple], mu_p: float, s_p: float) -> tuple:
+        """μ, σ², n_eff, moyenne et variance brutes de ces offres, rapprochés du niveau (mu_p, s_p)."""
+        if not sous:
+            return mu_p, s_p ** 2, 0.0, None, None
+        mb, vb = _moy_var([l[1] for l in sous], [l[2] for l in sous])
+        sw = sum(l[2] for l in sous)
+        ne = sw * sw / sum(l[2] ** 2 for l in sous)
+        return ((ne * mb + r["k_moyenne"] * mu_p) / (ne + r["k_moyenne"]),
+                (ne * vb + r["k_sigma"] * s_p ** 2) / (ne + r["k_sigma"]), ne, mb, vb)
+
+    mu, var, ne, m_brut, v_brut = rapprocher(lignes, mu_s, s_s)
     sigma = max(math.sqrt(var) * r["facteur_sigma"], r["sigma_min"])
     sortie = {"mu": mu, "sigma": sigma, "q10": mu - Z90 * sigma, "q90": mu + Z90 * sigma,
               "n": len(lignes), "n_eff": ne, "moyenne_brute": m_brut,
               "sigma_brut": None if v_brut is None else math.sqrt(v_brut),
               "chez_acheteur": sum(1 for l in lignes if l[5])}
+    # Étape D2 : la part des offres posées sur l'estimation, et la loi des AUTRES offres (celle que le
+    # simulateur décale). μ et σ ci-dessus, eux, ne changent pas : ce sont toutes les offres.
+    pri = seg.get("hors_foule") or seg
+    hors = [l for l in lignes if not est_foule(l[1], r)]
+    mu_h, var_h, ne_h, mb_h, _ = rapprocher(hors, pri["moyenne"], pri["sigma"])
+    p_seg = (seg.get("foule") or {}).get("p")
+    p_brut = (sum(l[2] for l in lignes if est_foule(l[1], r)) / sum(l[2] for l in lignes)) if lignes else None
+    if p_brut is None:
+        pf = p_seg if p_seg is not None else 0.0
+    else:
+        cible = p_seg if p_seg is not None else p_brut
+        pf = (ne * p_brut + r["k_foule"] * cible) / (ne + r["k_foule"])
+    sortie["foule"] = {"p": pf, "p_brut": p_brut, "p_segment": p_seg,
+                       "n": sum(1 for l in lignes if est_foule(l[1], r))}
+    sortie["hors_foule"] = {"mu": mu_h, "sigma": max(math.sqrt(var_h) * r["facteur_sigma"], r["sigma_min"]),
+                            "n": len(hors), "n_eff": ne_h, "moyenne_brute": mb_h}
     if details:
         sw = sum(l[2] for l in lignes) or 1.0
         lignes.sort(key=lambda l: -l[2])
@@ -357,7 +432,9 @@ def calculer(mem: Memoire, ctx: Contexte, candidats: list[dict], groupes: list[d
             pm = societes.get(m)
             if pm is None or pc is None:
                 continue
-            seg_m = {"moyenne": pm["mu"], "sigma": pm["sigma"]}
+            seg_m = {"moyenne": pm["mu"], "sigma": pm["sigma"],
+                     "hors_foule": {"moyenne": pm["hors_foule"]["mu"], "sigma": pm["hors_foule"]["sigma"]},
+                     "foule": {"p": pm["foule"]["p"]}}
             avec = profil(mem, ctx, m, seg_m, sims, r, filtre=lambda i: i in presents_chef)
             sans = profil(mem, ctx, m, seg_m, sims, r, filtre=lambda i: i not in presents_chef)
             defaut = pm["mu"] - pc["mu"]
@@ -380,4 +457,6 @@ def calculer(mem: Memoire, ctx: Contexte, candidats: list[dict], groupes: list[d
 
 
 def _court(p: dict) -> dict:
-    return {k: p[k] for k in ("mu", "sigma", "n", "n_eff", "moyenne_brute")}
+    return {**{k: p[k] for k in ("mu", "sigma", "n", "n_eff", "moyenne_brute")},
+            "hors_foule": {k: p["hors_foule"][k] for k in ("mu", "sigma", "n")},
+            "foule": {"p": p["foule"]["p"]}}

@@ -125,7 +125,18 @@ def analyser(ref_annonce: str, lot: str | None, *, ouvrir_historique, chemin_his
 
 
 def _rr(d: dict, n: int = 5) -> dict:
-    return {k: (_r(v, n) if isinstance(v, float) else v) for k, v in d.items()}
+    """Arrondi pour le JSON, dictionnaires imbriqués et listes de nombres comprises (étape D2 : les blocs
+    `foule` et `hors_foule` des profils de taux)."""
+    def val(v):
+        if isinstance(v, float):
+            return _r(v, n)
+        if isinstance(v, dict):
+            return {k: val(x) for k, x in v.items()}
+        if isinstance(v, list):
+            return [val(x) for x in v]
+        return v
+
+    return {k: val(v) for k, v in d.items()}
 
 
 def rendre_taux(tx: dict) -> dict:

@@ -1,5 +1,5 @@
 {
- "_aide": "Cas communs de decision.py et decision.js (tests/test_decision.py). La courbe de chance est fabriquée par test_decision.py (logistique m, s, pmax, bruit déterministe) et passée aux deux copies.",
+ "_aide": "Cas communs de decision.py et decision.js (tests/test_decision.py). La courbe de chance est fabriquée par test_decision.py (logistique m, s, pmax, bruit déterministe) et passée aux deux copies. Étape D2 : `frais_dh` (frais fixes de la soumission) est retiré de chaque gain espéré ; trois cas le couvrent (frais modérés, frais qui mangent tout le gain, gain en dirhams trop petit).",
  "cas": [
   {
    "nom": "go_classique",
@@ -352,6 +352,63 @@
    "signaux": {
     "prevu": 5
    }
+  },
+  {
+   "nom": "D2 : frais fixes modérés",
+   "courbe": {
+    "m": 0.98,
+    "s": 0.04,
+    "pmax": 0.7,
+    "bruit": 0.01
+   },
+   "estimation": 10000000,
+   "cout_dh": 8500000,
+   "marge_min": 0.05,
+   "signaux": {
+    "prevu": 3.2,
+    "jours": 12,
+    "acheteur_n": 9,
+    "identifies_part": 0.8
+   },
+   "frais_dh": 10000
+  },
+  {
+   "nom": "D2 : frais fixes qui mangent tout",
+   "courbe": {
+    "m": 0.98,
+    "s": 0.04,
+    "pmax": 0.7,
+    "bruit": 0.01
+   },
+   "estimation": 400000,
+   "cout_dh": 340000,
+   "marge_min": 0.05,
+   "signaux": {
+    "prevu": 3.2,
+    "jours": 12,
+    "acheteur_n": 9,
+    "identifies_part": 0.8
+   },
+   "frais_dh": 30000
+  },
+  {
+   "nom": "D2 : frais fixes et petit gain en dirhams",
+   "courbe": {
+    "m": 0.98,
+    "s": 0.04,
+    "pmax": 0.7,
+    "bruit": 0.01
+   },
+   "estimation": 900000,
+   "cout_dh": 800000,
+   "marge_min": 0.05,
+   "signaux": {
+    "prevu": 3.2,
+    "jours": 12,
+    "acheteur_n": 9,
+    "identifies_part": 0.8
+   },
+   "frais_dh": 12000
   }
  ]
 }

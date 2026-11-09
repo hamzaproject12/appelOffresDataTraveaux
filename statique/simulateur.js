@@ -46,6 +46,22 @@
   }
   function borner(t) { return t < TAUX_MIN ? TAUX_MIN : (t > TAUX_MAX ? TAUX_MAX : t); }
   function sigmaPropre(sigma, sm) { return Math.sqrt(Math.max(sigma * sigma - sm * sm, 0.0001)); }
+  // Étape D2 : la foule (offres posées sur l'estimation). Copie de tauxFoule / tirerTaux de simulateur.py.
+  function tauxFoule(g, fo) {
+    var u = g.uniforme(), cumul = fo.cumul, n = cumul.length, k = 0;
+    while (k < n - 1 && u >= cumul[k]) k++;
+    return fo.bas + (k + 0.5) * (fo.haut - fo.bas) / n;
+  }
+  // Hors foule, la forme est celle du segment, recentrée sur le taux de la société (voir tirerTaux de
+  // simulateur.py) ; sans forme (modèle d'avant D2), la gaussienne de l'étape C.
+  function tirerTaux(g, fo, pz, mu, sp, md, forme, fs, uf) {
+    if (fo !== null && fo !== undefined) { if (g.uniforme() < logistique(pz + uf)) return tauxFoule(g, fo); }
+    if (forme !== null && forme !== undefined) {
+      var q = quantileInterpole(forme.quantiles, g.uniforme());
+      return mu + md + (q - forme.moyenne) * fs;
+    }
+    return mu + md + sp * g.normale();
+  }
   var parNombre = function (a, b) { return a - b; };
 
   // Deux temps : qui vient, puis les taux, décalés de d(N) = constante + pente × log(N) (voir simulateur.py).
@@ -53,7 +69,8 @@
     var nb = mo.nombre, su = nb.dispersion;
     var u = nb.decalage + su * g.normale() - su * su / 2;
     var ma = mo.marche, m = ma.sigma * g.normale();
-    var soc = mo.societes, offres = [], qui = [], evincees = [], chefs = [];
+    var soc = mo.societes, offres = [], qui = [], evincees = [], chefs = [], fo = mo.foule, fm = mo.forme;
+    var uf = (fo !== null && fo !== undefined && fo.dispersion) ? fo.dispersion * g.normale() : 0.0;
     var venusG = [], nVenus = 0;
     mo.groupes.forEach(function (gr) {
       var c = soc[gr.chef];
@@ -77,7 +94,7 @@
     mo.groupes.forEach(function (gr, ig) {
       var v = venusG[ig], present = v[0], gagner = v[1], c = soc[gr.chef], tChef = null;
       if (present) {
-        tChef = c.mu + m + d + c.sp * g.normale();
+        tChef = tirerTaux(g, fo, c.foule_z, c.mu, c.sp, m + d, fm, c.fs, uf);
         var avant = offres.length;
         poser(gr.chef, tChef);
         chefs.push(offres.length > avant ? offres[offres.length - 1] : null);
@@ -86,16 +103,20 @@
         if (!v[2][jm]) return;
         var s = soc[j];
         if (present && gagner) poser(j, tChef + s.ev_mu + s.ev_sigma * g.normale());
-        else { var pr = present ? s.avec : s.sans; poser(j, pr.mu + m + d + pr.sp * g.normale()); }
+        else { var pr = present ? s.avec : s.sans; poser(j, tirerTaux(g, fo, pr.foule_z, pr.mu, pr.sp, m + d, fm, pr.fs, uf)); }
       });
     });
     mo.seules.forEach(function (i, is) {
-      if (venusS[is]) { var s = soc[i]; poser(i, s.mu + m + d + s.sp * g.normale()); }
+      if (venusS[is]) { var s = soc[i]; poser(i, tirerTaux(g, fo, s.foule_z, s.mu, s.sp, m + d, fm, s.fs, uf)); }
     });
     var inc = mo.inconnues;
     for (var r = 0; r < k; r++) {
-      var q = quantileInterpole(inc.quantiles, g.uniforme());
-      var t = inc.moyenne + m + d + (q - inc.moyenne) * inc.f;
+      var t;
+      if (fo !== null && fo !== undefined && g.uniforme() < logistique(inc.foule_z + uf)) t = tauxFoule(g, fo);
+      else {
+        var q = quantileInterpole(inc.quantiles, g.uniforme());
+        t = inc.moyenne + m + d + (q - inc.moyenne) * inc.f;
+      }
       if (g.uniforme() < inc.eviction) { if (detail) evincees.push([-1 - r, borner(t)]); continue; }
       offres.push(borner(t)); qui.push(-1 - r);
     }
@@ -139,17 +160,31 @@
 
   function preparer(mo) {
     var sm = mo.marche.sigma;
+    // L'échelle de la forme du segment (étape D2, voir preparer dans simulateur.py).
+    var fos = mo.forme || {}, sf = +(fos.sigma || 0.0);
+    var w = fos.echelle === undefined || fos.echelle === null ? 1.0 : +fos.echelle;
+    var baseF = sf > 0 ? Math.sqrt(Math.max(0.1, 1.0 - sm * sm / (sf * sf))) : 1.0;
+    var echelle = function (sp) { return sf ? (1.0 - w) * baseF + w * sp / sf : 0.0; };
     var soc = mo.societes.map(function (s) {
       var x = Object.assign({}, s);
       x.z = s.p > 0 ? logit(s.p) : -1e9;
       x.sp = sigmaPropre(s.sigma, sm);
+      x.foule_p = +(s.foule_p || 0.0);
+      x.foule_z = x.foule_p > 0 ? logit(x.foule_p) : -1e9;
+      x.fs = echelle(x.sp);
       ['avec', 'sans'].forEach(function (cle) {
-        if (s[cle]) x[cle] = { mu: s[cle].mu, sp: sigmaPropre(s[cle].sigma, sm) };
+        if (s[cle]) {
+          var sp = sigmaPropre(s[cle].sigma, sm);
+          var pfm = +(s[cle].foule_p || 0.0);
+          x[cle] = { mu: s[cle].mu, sp: sp, fs: echelle(sp), foule_p: pfm, foule_z: pfm > 0 ? logit(pfm) : -1e9 };
+        }
       });
       return x;
     });
     var inc = Object.assign({}, mo.inconnues), si = inc.sigma;
     inc.f = si > 0 ? Math.sqrt(Math.max(0.1, 1.0 - sm * sm / (si * si))) : 1.0;
+    inc.foule_p = +(inc.foule_p || 0.0);
+    inc.foule_z = inc.foule_p > 0 ? logit(inc.foule_p) : -1e9;
     var dans = {};
     mo.groupes.forEach(function (gr) { dans[gr.chef] = 1; gr.membres.forEach(function (i) { dans[i] = 1; }); });
     var seules = [];
@@ -190,17 +225,29 @@
     return k;
   }
 
+  function tailleMarche(estimation) {
+    if (!estimation || estimation <= 0) return 0.0;
+    return Math.log10(estimation / 1e6);
+  }
   // La chance simulée corrigée par la calibration apprise sur 2025 (voir calibrer dans simulateur.py) :
-  // logistique à 2 paramètres par tranche de nombre prévu, ou ancienne table (prévisions figées de l'étape C).
-  function calibrer(chance, table, prevu, xs) {
+  // logistique par tranche de nombre prévu (prix, prix², taille du marché), ou ancienne table (étape C).
+  function calibrer(chance, table, prevu, xs, estimation) {
     if (!table) return chance.slice();
     if (table.a) {
       var kc = trancheCalibration(table, prevu || 0), ca = table.a[kc], cb = table.b[kc];
       var cg = table.g ? table.g[kc] : 0.0;
+      var ch = table.h ? table.h[kc] : 0.0;
+      var ce = table.e ? table.e[kc] : 0.0;
+      var cf = table.f ? table.f[kc] : 0.0;
+      var cT = tailleMarche(estimation);
       return chance.map(function (c, j) {
         c = Math.min(1.0 - EPS_CHANCE, Math.max(EPS_CHANCE, c));
         var z = ca + cb * Math.log(c / (1.0 - c));
-        if (cg) z += cg * (xs[j] - 1.0);
+        if (cg || ch || cf) {
+          var dx = xs[j] - 1.0;
+          z += cg * dx + ch * dx * dx + cf * dx * cT;
+        }
+        z += ce * cT;
         return logistique(z);
       });
     }
@@ -247,7 +294,8 @@
       }
     }
     var brute = gains.map(function (v) { return v / S; });
-    var prevu = mo.nombre.prevu, cal = mo.calibration, chance = calibrer(brute, cal, prevu, xs), zone;
+    var prevu = mo.nombre.prevu, cal = mo.calibration, est = mo.estimation;
+    var chance = calibrer(brute, cal, prevu, xs, est), zone;
     if (cal && cal.a) {
       // Étape C2 : calibration qui dépend aussi de notre taux, zone lue sur la chance calibrée (voir simulateur.py).
       zone = zoneRecommandee(xs, chance, S, mo.plancher);
@@ -256,7 +304,7 @@
       zone = zoneRecommandee(xs, brute, S, mo.plancher);
       if (zone) {
         zone.chance = chance[zone.indice];
-        var cz = calibrer([zone.chance_lissee, zone.seuil], cal, prevu);
+        var cz = calibrer([zone.chance_lissee, zone.seuil], cal, prevu, null, est);
         zone.chance_lissee = cz[0];
         zone.seuil = cz[1];
       }
@@ -314,10 +362,13 @@
       if (md.retiree) { x.p = 0; x.q = 0; }
       else if (md.p != null) x.p = md.p;
       if (md.mu != null) {
-        var d = md.mu - s.mu;
-        x.mu = md.mu;
-        if (s.avec) x.avec = { mu: s.avec.mu + d, sigma: s.avec.sigma };
-        if (s.sans) x.sans = { mu: s.sans.mu + d, sigma: s.sans.sigma };
+        // Le champ de la page montre le taux de la société (toutes ses offres) : le modèle, lui, porte son taux
+        // hors foule. On déplace les deux du même écart (voir appliquer dans simulateur.py).
+        var d = md.mu - (s.mu_affiche === undefined || s.mu_affiche === null ? s.mu : s.mu_affiche);
+        x.mu = s.mu + d;
+        x.mu_affiche = md.mu;
+        if (s.avec) x.avec = Object.assign({}, s.avec, { mu: s.avec.mu + d });
+        if (s.sans) x.sans = Object.assign({}, s.sans, { mu: s.sans.mu + d });
       }
       return x;
     });

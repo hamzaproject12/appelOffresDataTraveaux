@@ -36,9 +36,9 @@
     "seuil_groupe_affiche": 0.15
   },
   "decision": {
-    "_aide": "Décision GO / À ÉTUDIER / NO-GO (étape D, copilote/decision.py et statique/decision.js, deux copies identiques). Les gains et les seuils sont en part de l'estimation (0,01 = 1 %). La plage de prix va de max(plancher ; coût × (1 + marge minimale)) à plafond. gain.go et chance.go sont choisis sur 2025 (python -m copilote.mesures_decision backtest), pas sur 2026.",
+    "_aide": "Décision GO / À ÉTUDIER / NO-GO (étape D, copilote/decision.py et statique/decision.js, deux copies identiques). Les gains et les seuils sont en part de l'estimation (0,01 = 1 %). La plage de prix va de max(plancher ; coût × (1 + marge minimale)) à plafond. gain.go, gain.go_dh et chance.go sont choisis sur 2025 (python -m copilote.mesures_decision backtest), pas sur 2026. Le gain espéré est NET des frais fixes de la soumission (profil de l'entreprise, étape D2) : gain.go est en part de l'estimation, gain.go_dh en dirhams.",
     "plage": {"plancher": 0.82, "alerte": 0.85, "plafond": 1.2},
-    "gain": {"go": 0.015, "nogo": 0.003},
+    "gain": {"go": 0.015, "go_dh": 0, "nogo": 0.003},
     "chance": {"go": 0.1, "nogo": 0.05},
     "zone_part": 0.9,
     "lissage": 10,

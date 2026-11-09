@@ -10,7 +10,7 @@ const resultats = entree.cas.map(c => {
   const elig = c.lignes_ao ? Decision.verifier(exig, c.quals || {}, groupement) : null;
   const partenaire = partenaires.find(p => p.id === c.scenario_partenaire) || null;
   const cout = Decision.coutDuScenario(c.cout_dh, c.estimation, partenaire);
-  const ev = Decision.evaluer(c.xs, c.chance, c.estimation, cout, c.marge_min, c.reg, (c.signaux || {}).prevu);
+  const ev = Decision.evaluer(c.xs, c.chance, c.estimation, cout, c.marge_min, c.reg, (c.signaux || {}).prevu, c.frais_dh || 0);
   const dec = Decision.decider(ev, elig, c.signaux, c.reg);
   return { exigences: exig, elig, apports: Decision.apports(exig, c.quals || {}, partenaires), cout, ev, dec,
     phrases: dec.raisons.map(r => Decision.phrase(r, c.textes)) };

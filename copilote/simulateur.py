@@ -6,15 +6,24 @@ le vérifient.
 
 Un scénario, dans cet ordre :
   1. l'effet commun sur le nombre : u = δ + σ_u·z − σ_u²/2 (la loi A2 du nombre de concurrents) ;
-  2. l'effet de marché sur les taux : m = σ_m·z ;
+  2. l'effet de marché sur les taux : m = σ_m·z, puis (étape D2) l'effet commun sur la part de foule du
+     marché : u_f = σ_f·z ;
   3. chaque groupe en étoile : le chef de file vient avec la probabilité logistique(logit p + u) ; s'il vient,
      le groupe « vient pour gagner » avec la probabilité w = taux de victoire du chef sur les marchés
      similaires. Pour gagner : chaque accompagnatrice vient avec sa fréquence mesurée sur les victoires du
      chef (q), à son écart habituel à l'offre du chef sur ces victoires. Sinon : elle vient avec sa propre
      probabilité, à son taux « chef présent » ou « chef absent » ;
-  4. les sociétés hors groupe : présence logistique(logit p + u), taux μ + m + ε, ε ~ N(0, σ_propre) ;
+  4. les sociétés hors groupe : présence logistique(logit p + u), taux μ + m + (forme du segment à l'échelle de
+     la société) — ou μ + m + ε, ε ~ N(0, σ_propre), pour un modèle d'avant l'étape D2 ;
+  4 bis. la FOULE (étape D2) : avant de tirer son taux, chaque société (et chaque concurrent non identifié)
+     offre « dans la foule » avec la probabilité logistique(logit p_foule + u_f) : un taux tiré dans la forme
+     commune `foule` (classes cumulées de `bas` à `haut`, 0,98 à 1,04 réglés sur 2025, centre de la classe
+     atteinte), SANS l'effet de marché ni d(N) — une offre de foule est posée sur l'estimation. Sinon, sa loi
+     habituelle, mesurée hors foule (copilote/taux.py). Un modèle sans clé `foule` (prévision figée d'avant D2)
+     ne tire rien de plus : même résultat qu'avant ;
   5. chaque société présente est évincée avec sa probabilité d'éviction ;
-  6. les concurrents non identifiés : K ~ Poisson(λ·eᵘ), taux tiré dans la distribution du segment ;
+  6. les concurrents non identifiés : K ~ Poisson(λ·eᵘ), taux dans la foule ou tiré dans la distribution du
+     segment (hors foule depuis D2) ;
   7. notre offre x est insérée (admise) et la commission désigne le gagnant.
 
 Règle du gagnant (construire_base.py) : P = (moyenne des offres admises + estimation) / 2 ; le gagnant est
@@ -119,6 +128,39 @@ def sigma_propre(sigma: float, sigma_m: float) -> float:
     return math.sqrt(max(sigma * sigma - sigma_m * sigma_m, 0.0001))
 
 
+def taux_foule(g: "Generateur", fo: dict) -> float:
+    """Un taux tiré dans la foule : un seul nombre au hasard, le centre de la classe atteinte (D2)."""
+    u = g.uniforme()
+    cumul = fo["cumul"]
+    n = len(cumul)
+    k = 0
+    while k < n - 1 and u >= cumul[k]:
+        k += 1
+    return fo["bas"] + (k + 0.5) * (fo["haut"] - fo["bas"]) / n
+
+
+def tirer_taux(g: "Generateur", fo: dict | None, pz: float, mu: float, sp: float, md: float,
+               forme: dict | None = None, fs: float = 0.0, uf: float = 0.0) -> float:
+    """Le taux d'une offre : dans la foule (posée sur l'estimation) ou autour du niveau habituel décalé de md.
+
+    `pz` est la probabilité d'offrir dans la foule sur l'échelle du logit, décalée de `uf`, l'effet commun du
+    marché sur cette probabilité (des marchés où presque tout le monde se pose sur l'estimation, d'autres où
+    presque personne ; c'est lui qui fait varier le prix de référence d'un marché à l'autre).
+
+    Hors foule (étape D2), la FORME est celle du segment (ses quantiles hors foule), recentrée sur le taux de la
+    société et ramenée à sa dispersion propre : la vraie loi des offres est un pic juste au-dessus de
+    l'estimation avec une longue queue, qu'une gaussienne ne sait pas reproduire. Sans `forme` (modèle d'avant
+    D2, prévision figée), on retombe sur la gaussienne de l'étape C.
+    """
+    if fo is not None:
+        if g.uniforme() < logistique(pz + uf):
+            return taux_foule(g, fo)
+    if forme is not None:
+        q = quantile_interpole(forme["quantiles"], g.uniforme())
+        return mu + md + (q - forme["moyenne"]) * fs
+    return mu + md + sp * g.normale()
+
+
 # --------------------------------------------------------------------------- un scénario
 
 def _scenario(g: Generateur, mo: dict, detail: bool = False):
@@ -131,6 +173,10 @@ def _scenario(g: Generateur, mo: dict, detail: bool = False):
     u = nb["decalage"] + su * g.normale() - su * su / 2
     ma = mo["marche"]
     m = ma["sigma"] * g.normale()
+    fo = mo.get("foule")
+    fm = mo.get("forme")
+    # L'effet commun du marché sur la part de foule, tiré ici (statique/simulateur.js fait de même, au même rang).
+    uf = (fo["dispersion"] * g.normale()) if (fo is not None and fo.get("dispersion")) else 0.0
     soc = mo["societes"]
     # 1. qui vient
     venus_g = []
@@ -172,7 +218,7 @@ def _scenario(g: Generateur, mo: dict, detail: bool = False):
         c = soc[gr["chef"]]
         t_chef = None
         if present:
-            t_chef = c["mu"] + m + d + c["sp"] * g.normale()
+            t_chef = tirer_taux(g, fo, c["foule_z"], c["mu"], c["sp"], m + d, fm, c["fs"], uf)
             avant = len(offres)
             poser(gr["chef"], t_chef)
             chefs.append(offres[-1] if len(offres) > avant else None)
@@ -186,15 +232,18 @@ def _scenario(g: Generateur, mo: dict, detail: bool = False):
                 poser(j, t_chef + s["ev_mu"] + s["ev_sigma"] * g.normale())
             else:
                 pr = s["avec"] if present else s["sans"]
-                poser(j, pr["mu"] + m + d + pr["sp"] * g.normale())
+                poser(j, tirer_taux(g, fo, pr["foule_z"], pr["mu"], pr["sp"], m + d, fm, pr["fs"], uf))
     for i, vient in zip(mo["seules"], venus_s):
         if vient:
             s = soc[i]
-            poser(i, s["mu"] + m + d + s["sp"] * g.normale())
+            poser(i, tirer_taux(g, fo, s["foule_z"], s["mu"], s["sp"], m + d, fm, s["fs"], uf))
     inc = mo["inconnues"]
     for r in range(k):
-        q = quantile_interpole(inc["quantiles"], g.uniforme())
-        t = inc["moyenne"] + m + d + (q - inc["moyenne"]) * inc["f"]
+        if fo is not None and g.uniforme() < logistique(inc["foule_z"] + uf):
+            t = taux_foule(g, fo)
+        else:
+            q = quantile_interpole(inc["quantiles"], g.uniforme())
+            t = inc["moyenne"] + m + d + (q - inc["moyenne"]) * inc["f"]
         if g.uniforme() < inc["eviction"]:
             if detail:
                 evincees.append((-1 - r, borner(t)))
@@ -252,16 +301,35 @@ def victoires_sur_grille(offres: list[float], xs: np.ndarray) -> np.ndarray:
 def preparer(mo: dict) -> dict:
     """Les grandeurs dérivées (logit, σ propre) calculées une fois ; même calcul dans simulateur.js."""
     sm = mo["marche"]["sigma"]
+    # L'échelle de la forme du segment (étape D2) : entre la forme du segment telle quelle (w = 0, comme pour un
+    # concurrent non identifié) et la forme ramenée à la dispersion propre de la société (w = 1, qui écrase le pic
+    # des offres posées juste au-dessus de l'estimation). w = « echelle », réglé sur 2025.
+    fo_s = mo.get("forme") or {}
+    sf = float(fo_s.get("sigma") or 0.0)
+    w = float(fo_s.get("echelle", 1.0))
+    base_f = math.sqrt(max(0.1, 1.0 - sm * sm / (sf * sf))) if sf > 0 else 1.0
+
+    def echelle(sp: float) -> float:
+        return ((1.0 - w) * base_f + w * sp / sf) if sf else 0.0
+
     soc = []
     for s in mo["societes"]:
         x = dict(s)
         x["z"] = logit(s["p"]) if s["p"] > 0 else -1e9
         x["sp"] = sigma_propre(s["sigma"], sm)
+        x["foule_p"] = float(s.get("foule_p") or 0.0)
+        x["foule_z"] = logit(x["foule_p"]) if x["foule_p"] > 0 else -1e9
+        x["fs"] = echelle(x["sp"])
         for cle in ("avec", "sans"):
             if s.get(cle):
-                x[cle] = {"mu": s[cle]["mu"], "sp": sigma_propre(s[cle]["sigma"], sm)}
+                sp = sigma_propre(s[cle]["sigma"], sm)
+                pfm = float(s[cle].get("foule_p") or 0.0)
+                x[cle] = {"mu": s[cle]["mu"], "sp": sp, "fs": echelle(sp), "foule_p": pfm,
+                          "foule_z": logit(pfm) if pfm > 0 else -1e9}
         soc.append(x)
     inc = dict(mo["inconnues"])
+    inc["foule_p"] = float(inc.get("foule_p") or 0.0)
+    inc["foule_z"] = logit(inc["foule_p"]) if inc["foule_p"] > 0 else -1e9
     si = inc["sigma"]
     inc["f"] = math.sqrt(max(0.1, 1.0 - sm * sm / (si * si))) if si > 0 else 1.0
     dans = {i for gr in mo["groupes"] for i in [gr["chef"]] + gr["membres"]}
@@ -345,7 +413,8 @@ def simuler(modele: dict, central: bool = True) -> dict:
     brute = [int(v) / S for v in gains]
     prevu = mo["nombre"]["prevu"]
     cal = mo.get("calibration")
-    chance = calibrer(brute, cal, prevu, xs)
+    est = mo.get("estimation")
+    chance = calibrer(brute, cal, prevu, xs, est)
     if cal and "a" in cal:
         # Étape C2 : la calibration dépend aussi de notre taux, le point recommandé et la zone se lisent sur la
         # chance calibrée (celle qui a été mesurée sur 2025).
@@ -356,7 +425,8 @@ def simuler(modele: dict, central: bool = True) -> dict:
         zone = zone_recommandee(xs, brute, S, mo.get("plancher"))
         if zone:
             zone["chance"] = chance[zone["indice"]]
-            zone["chance_lissee"], zone["seuil"] = calibrer([zone["chance_lissee"], zone["seuil"]], cal, prevu)
+            zone["chance_lissee"], zone["seuil"] = calibrer([zone["chance_lissee"], zone["seuil"]], cal, prevu,
+                                                            None, est)
     tries = sorted(refs)
     med = quantile(tries, 0.5)
     sortie = {
@@ -387,10 +457,23 @@ def tranche_calibration(table: dict, prevu: float) -> int:
     return k
 
 
-def calibrer(chance: list[float], table: dict | None, prevu: float = 0.0, xs=None) -> list[float]:
+def taille_marche(estimation: float | None) -> float:
+    """La taille du marché dans la calibration : log₁₀(estimation / 1 M DH), 0 si l'estimation est inconnue."""
+    if not estimation or estimation <= 0:
+        return 0.0
+    return math.log10(float(estimation) / 1e6)
+
+
+def calibrer(chance: list[float], table: dict | None, prevu: float = 0.0, xs=None,
+             estimation: float | None = None) -> list[float]:
     """La chance simulée corrigée par la calibration apprise sur 2025.
-    Étape C2 : logistique par tranche de nombre prévu (`bornes`) :
-    chance = logistique(a + b · logit(c) + g · (x − 1)), c bornée à [ε, 1 − ε], x notre taux (g absent : 0).
+
+    Étape D2, par tranche de nombre prévu (`bornes`) :
+        chance = logistique(a + b · logit(c) + g · (x − 1) + h · (x − 1)² + e · T + f · (x − 1) · T)
+    avec c la chance simulée bornée à [ε, 1 − ε], x notre taux et T = log₁₀(estimation / 1 M DH) la taille du
+    marché. Les termes h, e, f manquants valent 0 : une table de l'étape C2 (g seul) se lit telle quelle.
+    Le terme de taille vient d'un constat de D2 : à prix élevé, un gros marché se gagne beaucoup plus souvent que
+    la simulation ne l'annonce (sur 2026, à 1,02 : 54 % annoncés contre 76 % réels sur le dernier décile).
     Ancienne table (étape C, prévisions figées) : interpolation linéaire entre ses points. Sans table, la chance
     simulée telle quelle."""
     if not table:
@@ -398,13 +481,21 @@ def calibrer(chance: list[float], table: dict | None, prevu: float = 0.0, xs=Non
     if "a" in table:
         k = tranche_calibration(table, prevu)
         a, b = table["a"][k], table["b"][k]
-        g = table["g"][k] if table.get("g") else 0.0
+
+        def coef(nom):
+            v = table.get(nom)
+            return float(v[k]) if v else 0.0
+
+        g, h, e, f = coef("g"), coef("h"), coef("e"), coef("f")
+        T = taille_marche(estimation)
         sortie = []
         for j, c in enumerate(chance):
             c = min(1.0 - EPS_CHANCE, max(EPS_CHANCE, c))
             z = a + b * math.log(c / (1.0 - c))
-            if g:
-                z += g * (float(xs[j]) - 1.0)
+            if g or h or f:
+                dx = float(xs[j]) - 1.0
+                z += g * dx + h * dx * dx + f * dx * T
+            z += e * T
             sortie.append(logistique(z))
         return sortie
     tx, ty = table["x"], table["y"]
@@ -504,12 +595,20 @@ def modele(dossier: dict, graine: int | None = None, scenarios: int = SCENARIOS,
     societes = []
     for c in pr:
         p = tx["societes"].get(c["cle"])
+        hf = p.get("hors_foule") or {"mu": p["mu"], "sigma": p["sigma"]}
         s = {"cle": c["cle"], "nom": c["nom"], "p": float(c["p"]), "eviction": float(c["eviction"]["p"]),
-             "mu": p["mu"], "sigma": p["sigma"], "q": 0.0, "ev_mu": 0.0, "ev_sigma": 0.0}
+             "mu": hf["mu"], "sigma": hf["sigma"], "mu_affiche": p["mu"],
+             "foule_p": float((p.get("foule") or {}).get("p") or 0.0),
+             "q": 0.0, "ev_mu": 0.0, "ev_sigma": 0.0}
         if c["cle"] in par_membre:
             g, m = par_membre[c["cle"]]
-            s.update(avec={"mu": m["chef_present"]["mu"], "sigma": m["chef_present"]["sigma"]},
-                     sans={"mu": m["chef_absent"]["mu"], "sigma": m["chef_absent"]["sigma"]},
+
+            def _pr(prof: dict) -> dict:
+                h = prof.get("hors_foule") or {"mu": prof["mu"], "sigma": prof["sigma"]}
+                return {"mu": h["mu"], "sigma": h["sigma"],
+                        "foule_p": float((prof.get("foule") or {}).get("p") or 0.0)}
+
+            s.update(avec=_pr(m["chef_present"]), sans=_pr(m["chef_absent"]),
                      q=m["presence_victoires"]["q"], ev_mu=m["ecart_victoires"]["mu"],
                      ev_sigma=m["ecart_victoires"]["sigma"])
         societes.append(s)
@@ -519,6 +618,7 @@ def modele(dossier: dict, graine: int | None = None, scenarios: int = SCENARIOS,
         if g["chef"] in indice and membres:
             groupes.append({"chef": indice[g["chef"]], "w": g["taux_victoire_chef"], "membres": membres})
     seg = tx["segment"]
+    hors = seg.get("hors_foule") or seg          # la loi des offres qui ne sont pas posées sur l'estimation
     ao = dossier.get("ao") or {}
     return {
         "graine": graine if graine is not None else graine_de(str(ao.get("ref_annonce") or ""), ao.get("lot")),
@@ -533,7 +633,14 @@ def modele(dossier: dict, graine: int | None = None, scenarios: int = SCENARIOS,
                    "constante": float(tx["effet_marche"].get("constante") or 0.0),
                    "pente": float(tx["effet_marche"].get("pente") or 0.0)},
         "societes": societes, "groupes": groupes, "calibration": rs.get("calibration"),
-        "inconnues": {"quantiles": seg["quantiles"], "moyenne": seg["moyenne"], "sigma": seg["sigma"],
+        "foule": None if not seg.get("foule") else {
+            **{k: seg["foule"][k] for k in ("bas", "haut", "cumul")},
+            "dispersion": float(rs.get("foule_dispersion") or 0.0)},
+        "forme": None if not seg.get("hors_foule") else {
+            **{k: hors[k] for k in ("quantiles", "moyenne", "sigma")},
+            "echelle": float(rs.get("forme_echelle", 1.0))},
+        "inconnues": {**{k: v for k, v in hors.items() if k in ("quantiles", "moyenne", "sigma")},
+                      "foule_p": float((seg.get("foule") or {}).get("p") or 0.0),
                       "eviction": float(pr[0]["eviction"]["global"]) if pr else 0.1},
     }
 
@@ -554,11 +661,12 @@ def appliquer(modele: dict, modifs: dict | None) -> dict:
         elif md.get("p") is not None:
             x["p"] = md["p"]
         if md.get("mu") is not None:
-            d = md["mu"] - s["mu"]
-            x["mu"] = md["mu"]
+            d = md["mu"] - s.get("mu_affiche", s["mu"])          # le champ de la page montre le taux de la société
+            x["mu"] = s["mu"] + d
+            x["mu_affiche"] = md["mu"]
             if s.get("avec"):
-                x["avec"] = {"mu": s["avec"]["mu"] + d, "sigma": s["avec"]["sigma"]}
+                x["avec"] = {**s["avec"], "mu": s["avec"]["mu"] + d}
             if s.get("sans"):
-                x["sans"] = {"mu": s["sans"]["mu"] + d, "sigma": s["sans"]["sigma"]}
+                x["sans"] = {**s["sans"], "mu": s["sans"]["mu"] + d}
         societes.append(x)
     return {**modele, "societes": societes}

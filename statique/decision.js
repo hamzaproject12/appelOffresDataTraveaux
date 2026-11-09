@@ -98,14 +98,17 @@
     while (b < j1 && lisse[b + 1] >= seuil) b++;
     return [a, b];
   }
-  function point(xs, chance, c, E, j) {
-    var x = xs[j];
+  // Le gain espéré est NET des frais fixes de la soumission (étape D2, voir _point dans decision.py).
+  function point(xs, chance, c, E, j, fraisDh) {
+    var x = xs[j], brut = (x - c) * chance[j];
+    fraisDh = fraisDh || 0.0;
     return { x: x, indice: j, chance: chance[j], marge: x - c, marge_dh: (x - c) * E,
-      marge_pct: c > 0 ? (x - c) / c : null, gain: (x - c) * chance[j], gain_dh: (x - c) * chance[j] * E };
+      marge_pct: c > 0 ? (x - c) / c : null, gain_brut: brut, gain_brut_dh: brut * E,
+      gain: brut - (E ? fraisDh / E : 0.0), gain_dh: brut * E - fraisDh, frais_dh: fraisDh };
   }
   function cleDe(x) { return String(x); }
   // La « règle simple apprise sur 2025 » (copie de decision.regle_simple).
-  function regleSimple(xs, chance, c, E, xmin, xmax, reg, prevu) {
+  function regleSimple(xs, chance, c, E, xmin, xmax, reg, prevu, fraisDh) {
     var rs = reg.regle_simple, k, i;
     if (!rs) return null;
     var tranche = rs.tout;
@@ -123,27 +126,30 @@
       if (meilleur === null || g > meilleur[0]) meilleur = [g, xk];
     }
     if (meilleur === null) return null;
-    var pt = point(xs, chance, c, E, indiceDe(xs, meilleur[1]));
+    var pt = point(xs, chance, c, E, indiceDe(xs, meilleur[1]), fraisDh);
     pt.cle = 'fixe'; pt.libelle = tranche.libelle; pt.appris_sur = rs.appris_sur; pt.marches_appris = tranche.marches;
     return pt;
   }
-  function evaluer(xs, chance, estimation, coutDh, margeMin, reg, prevu) {
+  function evaluer(xs, chance, estimation, coutDh, margeMin, reg, prevu, fraisDh) {
     var p = reg.plage, n = xs.length, c = coutDh / estimation, j;
+    fraisDh = fraisDh || 0.0;
+    var f = estimation ? fraisDh / estimation : 0.0;
     var xmin = Math.max(p.plancher, c * (1 + margeMin)), xmax = p.plafond;
     var j0 = n, j1 = -1;
     for (j = 0; j < n; j++) if (xs[j] >= xmin - EPS) { j0 = j; break; }
     for (j = 0; j < n; j++) if (xs[j] <= xmax + EPS) j1 = j;
     var ev = { cout: c, cout_dh: coutDh, estimation: estimation, marge_min: margeMin, xmin: xmin, xmax: xmax,
+      frais_dh: fraisDh, frais: f,
       vide: j0 > j1, reco: null, zone: null, meilleur_gain: null, meilleure_chance: null, tableau: [] };
     var gains = [];
-    for (j = 0; j < n; j++) gains.push((xs[j] - c) * chance[j]);
+    for (j = 0; j < n; j++) gains.push((xs[j] - c) * chance[j] - f);
     if (!ev.vide) {
       var lisse = lisser(gains, reg.lissage), jb = j0, jm = j0;
       for (j = j0 + 1; j <= j1; j++) if (gains[j] > gains[jb]) jb = j;
-      ev.meilleur_gain = point(xs, chance, c, estimation, jb);
+      ev.meilleur_gain = point(xs, chance, c, estimation, jb, fraisDh);
       for (j = j0 + 1; j <= j1; j++) if (lisse[j] > lisse[jm]) jm = j;
       if (lisse[jm] > 0) {
-        ev.reco = point(xs, chance, c, estimation, jm); ev.reco.gain_lisse = lisse[jm];
+        ev.reco = point(xs, chance, c, estimation, jm, fraisDh); ev.reco.gain_lisse = lisse[jm];
         var ab = autour(lisse, jm, j0, j1, reg.zone_part * lisse[jm]);
         ev.zone = { de: xs[ab[0]], a: xs[ab[1]] };
       }
@@ -152,13 +158,13 @@
     for (j = 0; j < n; j++) if (xs[j] >= p.plancher - EPS) { jp = j; break; }
     var ls = lisser(chance, reg.lissage), jc = jp;
     for (j = jp + 1; j < n; j++) if (ls[j] > ls[jc]) jc = j;
-    var mc = point(xs, chance, c, estimation, jc);
+    var mc = point(xs, chance, c, estimation, jc, fraisDh);
     mc.sous_marge = xs[jc] < xmin - EPS;
     ev.meilleure_chance = mc;
     var lignes = reg.table_choix.map(function (x) { return { cle: cleDe(x), x: x }; });
     if (ev.reco) lignes.push({ cle: 'reco', x: ev.reco.x });
     lignes.forEach(function (l) {
-      var pt = point(xs, chance, c, estimation, indiceDe(xs, l.x));
+      var pt = point(xs, chance, c, estimation, indiceDe(xs, l.x), fraisDh);
       pt.cle = l.cle;
       pt.hors_plage = pt.x < p.plancher - EPS || pt.x > xmax + EPS;
       pt.sous_marge = pt.x < c * (1 + margeMin) - EPS;
@@ -166,7 +172,7 @@
       ev.tableau.push(pt);
     });
     if (!ev.vide) {
-      var fixe = regleSimple(xs, chance, c, estimation, xmin, xmax, reg, prevu == null ? null : prevu);
+      var fixe = regleSimple(xs, chance, c, estimation, xmin, xmax, reg, prevu == null ? null : prevu, fraisDh);
       if (fixe) {
         fixe.hors_plage = false; fixe.sous_marge = false; fixe.alerte = fixe.x < p.alerte - EPS;
         ev.tableau.push(fixe);
@@ -217,6 +223,8 @@
       else dire('chance_ok', 'ok', { chance: reco.chance, x: reco.x });
       if (reco.gain < reg.gain.go) { dire('gain_moyen', 'attention', { gain: reco.gain, gain_dh: reco.gain_dh, x: reco.x, prix_dh: reco.x * E, seuil: reg.gain.go }); baisser(ETUDIER); }
       else dire('gain_ok', 'ok', { gain: reco.gain, gain_dh: reco.gain_dh, x: reco.x, prix_dh: reco.x * E });
+      if (reco.gain_dh < reg.gain.go_dh) { dire('gain_petit_dh', 'attention', { gain_dh: reco.gain_dh, seuil_dh: reg.gain.go_dh, x: reco.x }); baisser(ETUDIER); }
+      if (ev.frais_dh) dire('frais_fixes', 'info', { frais_dh: ev.frais_dh, gain_brut_dh: reco.gain_brut_dh, gain_dh: reco.gain_dh });
       dire('marge', 'info', { marge_dh: reco.marge_dh, marge_pct: reco.marge_pct, marge_min: ev.marge_min });
       if (reco.x < reg.plage.alerte - EPS) dire('proche_seuil', 'attention', { x: reco.x, alerte: reg.plage.alerte });
     }

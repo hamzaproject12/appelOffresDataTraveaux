@@ -34,7 +34,8 @@ def calculer(c: dict) -> dict:
     elig = eligibilite.verifier(exig, c.get("quals") or {}, groupement) if c.get("lignes_ao") else None
     partenaire = next((p for p in partenaires if p["id"] == c.get("scenario_partenaire")), None)
     cout = decision.cout_du_scenario(c["cout_dh"], c["estimation"], partenaire)
-    ev = decision.evaluer(XS, courbe(c["courbe"]), c["estimation"], cout, c["marge_min"], REG, (c.get("signaux") or {}).get("prevu"))
+    ev = decision.evaluer(XS, courbe(c["courbe"]), c["estimation"], cout, c["marge_min"], REG,
+                          (c.get("signaux") or {}).get("prevu"), c.get("frais_dh") or 0)
     dec = decision.decider(ev, elig, c.get("signaux"), REG)
     return {"exigences": exig, "elig": elig, "apports": eligibilite.apports(exig, c.get("quals") or {}, partenaires),
             "cout": cout, "ev": ev, "dec": dec, "phrases": [decision.phrase(r, TEXTES) for r in dec["raisons"]]}
@@ -70,6 +71,50 @@ class DeuxCopies(unittest.TestCase):
     def test_les_cas_couvrent_les_trois_decisions(self):
         vues = {calculer(c)["dec"]["decision"] for c in CAS}
         self.assertEqual(vues, {decision.GO, decision.ETUDIER, decision.NOGO})
+
+
+class FraisFixes(unittest.TestCase):
+    """Étape D2 : le gain espéré est net des frais fixes de la soumission."""
+
+    def courbe(self):
+        return courbe({"m": 0.98, "s": 0.04, "pmax": 0.7, "bruit": 0.0})
+
+    def test_les_frais_sont_retires_du_gain_sans_deplacer_le_prix(self):
+        ch = self.courbe()
+        E, cout = 10_000_000.0, 8_500_000.0
+        sans = decision.evaluer(XS, ch, E, cout, 0.05, REG)
+        avec = decision.evaluer(XS, ch, E, cout, 0.05, REG, None, 50_000.0)
+        self.assertEqual(avec["reco"]["x"], sans["reco"]["x"])          # une constante retirée partout
+        self.assertAlmostEqual(avec["reco"]["gain_dh"], sans["reco"]["gain_dh"] - 50_000.0, places=6)
+        self.assertAlmostEqual(avec["reco"]["gain_brut_dh"], sans["reco"]["gain_dh"], places=6)
+        self.assertAlmostEqual(avec["reco"]["gain"], sans["reco"]["gain"] - 50_000.0 / E, places=12)
+        self.assertEqual(avec["frais_dh"], 50_000.0)
+
+    def test_des_frais_plus_gros_que_le_gain_donnent_un_no_go(self):
+        ch = self.courbe()
+        E, cout = 500_000.0, 450_000.0
+        ev = decision.evaluer(XS, ch, E, cout, 0.05, REG, None, 300_000.0)
+        d = decision.decider(ev, None, {"prevu": 4.0}, REG)
+        self.assertEqual(d["decision"], decision.NOGO)
+        self.assertIn("aucun_gain", [r["code"] for r in d["raisons"]])
+
+    def test_seuil_du_gain_en_dirhams(self):
+        ch = self.courbe()
+        E, cout = 1_000_000.0, 850_000.0
+        ev = decision.evaluer(XS, ch, E, cout, 0.05, REG, None, 0.0)
+        reg = {**REG, "gain": {**REG["gain"], "go_dh": 10 * ev["reco"]["gain_dh"]}}
+        d = decision.decider(ev, None, {"prevu": 4.0}, reg)
+        self.assertEqual(d["decision"], decision.ETUDIER)
+        self.assertIn("gain_petit_dh", [r["code"] for r in d["raisons"]])
+        phrase = decision.phrase(next(r for r in d["raisons"] if r["code"] == "gain_petit_dh"), TEXTES)
+        self.assertIn("DH", phrase)
+
+    def test_la_raison_frais_fixes_est_dite_et_chiffree(self):
+        ev = decision.evaluer(XS, self.courbe(), 10_000_000.0, 8_500_000.0, 0.05, REG, None, 20_000.0)
+        d = decision.decider(ev, None, {"prevu": 4.0}, REG)
+        r = next(r for r in d["raisons"] if r["code"] == "frais_fixes")
+        self.assertEqual(r["v"]["frais_dh"], 20_000.0)
+        self.assertAlmostEqual(r["v"]["gain_brut_dh"] - r["v"]["gain_dh"], 20_000.0, places=6)
 
 
 class Eligibilite(unittest.TestCase):

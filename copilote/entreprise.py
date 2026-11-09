@@ -5,6 +5,14 @@ chaque changement est aussi écrit dans `entreprise_journal`, qui n'est jamais r
 
 Unités : les pourcentages sont rangés en fractions (marge 0,05 = 5 %, coût 0,85 = 85 % de l'estimation). La marge est
 comptée sur le COÛT : prix ≥ coût × (1 + marge minimale).
+
+Frais fixes de soumission (étape D2), à retirer du gain espéré quoi qu'il arrive :
+  frais_dossier         DH dépensés pour préparer le dossier (impressions, déplacements, temps) ;
+  caution_taux_mois     coût d'immobilisation de la caution provisoire, par mois (0,01 = 1 % par mois) ;
+  caution_duree_mois    durée d'immobilisation estimée, en mois.
+  frais fixes = frais_dossier + caution provisoire × caution_taux_mois × caution_duree_mois.
+La caution provisoire est celle de l'AO ; quand l'annonce ne la donne pas, on prend CAUTION_DEFAUT × estimation
+(dit sur la page).
 """
 from __future__ import annotations
 
@@ -33,6 +41,9 @@ CREATE TABLE IF NOT EXISTS entreprise_partenaires (
 CREATE TABLE IF NOT EXISTS entreprise_journal (
   id INTEGER PRIMARY KEY, quand TEXT NOT NULL, auteur TEXT NOT NULL, action TEXT NOT NULL, details TEXT NOT NULL DEFAULT '');
 """
+CAUTION_DEFAUT = 0.015      # caution provisoire supposée quand l'AO ne la donne pas : 1,5 % de l'estimation
+SCALAIRES = ("marge_min", "cout_defaut", "plan_charge_max", "frais_dossier", "caution_taux_mois",
+             "caution_duree_mois")
 TYPES = ("groupement", "sous_traitant", "fournisseur")
 LIBELLE_TYPE = {"groupement": "Groupement", "sous_traitant": "Sous-traitant", "fournisseur": "Fournisseur"}
 UNITES = ("pct", "dh")
@@ -82,7 +93,9 @@ def lire(ret) -> dict:
     p = {
         "marge_min": val("marge_min"), "cout_defaut": val("cout_defaut"),
         "plan_charge_max": None if plan is None else int(plan),
-        "meta": {k: meta(k) for k in ("marge_min", "cout_defaut", "plan_charge_max")},
+        "frais_dossier": val("frais_dossier"), "caution_taux_mois": val("caution_taux_mois"),
+        "caution_duree_mois": val("caution_duree_mois"),
+        "meta": {k: meta(k) for k in SCALAIRES},
         "qualifs": [dict(r) for r in ret.execute("SELECT code, classe, auteur, modifie_le FROM entreprise_qualifs ORDER BY code")],
         "regions": [dict(r) for r in ret.execute("SELECT region, auteur, modifie_le FROM entreprise_regions ORDER BY region")],
         "familles": [dict(r) for r in ret.execute("SELECT famille, auteur, modifie_le FROM entreprise_familles ORDER BY famille")],
@@ -91,6 +104,20 @@ def lire(ret) -> dict:
     }
     p["configure"] = p["cout_defaut"] is not None
     return p
+
+
+def frais_fixes(profil: dict, estimation: float | None, caution: float | None = None) -> dict:
+    """Les frais fixes de la soumission, en DH : préparation du dossier + immobilisation de la caution provisoire.
+    `caution` : celle de l'AO ; à défaut CAUTION_DEFAUT × estimation (et `caution_estimee` le dit)."""
+    dossier = float(profil.get("frais_dossier") or 0.0)
+    taux = float(profil.get("caution_taux_mois") or 0.0)
+    duree = float(profil.get("caution_duree_mois") or 0.0)
+    estimee = not caution
+    c = float(caution or 0.0) if caution else float(estimation or 0.0) * CAUTION_DEFAUT
+    immo = c * taux * duree
+    return {"total": dossier + immo, "dossier": dossier, "immobilisation": immo, "caution": c,
+            "caution_estimee": estimee, "caution_part_defaut": CAUTION_DEFAUT, "taux_mois": taux,
+            "duree_mois": duree}
 
 
 def _partenaire(r) -> dict:
@@ -154,6 +181,9 @@ def ecrire(ret, profil: dict, auteur: str) -> dict:
     marge = _fraction(profil.get("marge_min"), "marge minimale", 0, 2)
     cout = _fraction(profil.get("cout_defaut"), "coût par défaut", 0.1, 3)
     plan = _fraction(profil.get("plan_charge_max"), "plan de charge", 0, 1000)
+    frais = _fraction(profil.get("frais_dossier"), "frais de préparation du dossier", 0, 1e9)
+    ctaux = _fraction(profil.get("caution_taux_mois"), "coût mensuel de la caution", 0, 1)
+    cduree = _fraction(profil.get("caution_duree_mois"), "durée d'immobilisation de la caution", 0, 120)
     quals = {}
     for q in profil.get("qualifs") or []:
         quals[_code(q["code"])] = _classe(q["classe"])
@@ -169,7 +199,8 @@ def ecrire(ret, profil: dict, auteur: str) -> dict:
             couts[c["famille"]] = v
     maintenant = _maintenant()
     with ret:
-        for cle, v in (("marge_min", marge), ("cout_defaut", cout), ("plan_charge_max", plan)):
+        for cle, v in (("marge_min", marge), ("cout_defaut", cout), ("plan_charge_max", plan),
+                       ("frais_dossier", frais), ("caution_taux_mois", ctaux), ("caution_duree_mois", cduree)):
             ancien = ret.execute("SELECT valeur FROM entreprise_profil WHERE cle = ?", (cle,)).fetchone()
             nouveau = "" if v is None else repr(float(v))
             if ((ancien["valeur"] or "") if ancien else "") != nouveau:

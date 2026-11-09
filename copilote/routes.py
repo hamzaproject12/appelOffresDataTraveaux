@@ -146,6 +146,9 @@ class ProfilEntree(BaseModel):
     marge_min: float | None = None
     cout_defaut: float | None = None
     plan_charge_max: int | None = Field(None, ge=0, le=1000)
+    frais_dossier: float | None = Field(None, ge=0, le=1e9)          # étape D2 : frais fixes de soumission
+    caution_taux_mois: float | None = Field(None, ge=0, le=1)
+    caution_duree_mois: float | None = Field(None, ge=0, le=120)
     qualifs: list[QualifEntree] = Field(default_factory=list, max_length=80)
     regions: list[str] = Field(default_factory=list, max_length=20)
     familles: list[str] = Field(default_factory=list, max_length=40)

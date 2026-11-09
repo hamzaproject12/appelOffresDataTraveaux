@@ -1,0 +1,1305 @@
+{
+ "marches_2026": 493,
+ "marches_2025": 986,
+ "marge_min": 0.05,
+ "frais_dh": 10000.0,
+ "lissage_choisi_sur_2025": 60,
+ "essais_lissage_2025": [
+  {
+   "lissage": 5,
+   "gain_total_dh": 1907584336
+  },
+  {
+   "lissage": 10,
+   "gain_total_dh": 1903098320
+  },
+  {
+   "lissage": 20,
+   "gain_total_dh": 1918071505
+  },
+  {
+   "lissage": 40,
+   "gain_total_dh": 1928216988
+  },
+  {
+   "lissage": 60,
+   "gain_total_dh": 1955259710
+  },
+  {
+   "lissage": 80,
+   "gain_total_dh": 1953157469
+  }
+ ],
+ "seuils_choisis_sur_2025": {
+  "gain_go": 0.005,
+  "gain_go_dh": 0,
+  "chance_go": 0.1,
+  "gain_total_dh": 1955458599
+ },
+ "essais_2025": [
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 0,
+   "chance_go": 0.05,
+   "gain_total_dh": 1955428599
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 0,
+   "chance_go": 0.1,
+   "gain_total_dh": 1955458599
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 0,
+   "chance_go": 0.15,
+   "gain_total_dh": 1955414407
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 0,
+   "chance_go": 0.2,
+   "gain_total_dh": 1954538414
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 0,
+   "chance_go": 0.3,
+   "gain_total_dh": 1939557787
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 25000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1950050059
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 25000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1950050059
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 25000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1950090059
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 25000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1949861983
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 25000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1937117390
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 50000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1939890276
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 50000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1939890276
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 50000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1939900276
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 50000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1940010276
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 50000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1931020443
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 100000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1919089743
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 100000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1919089743
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 100000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1919089743
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 100000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1919109743
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 100000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1913291708
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 200000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 200000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 200000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 200000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.005,
+   "gain_go_dh": 200000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1875306867
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 0,
+   "chance_go": 0.05,
+   "gain_total_dh": 1955354840
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 0,
+   "chance_go": 0.1,
+   "gain_total_dh": 1955354840
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 0,
+   "chance_go": 0.15,
+   "gain_total_dh": 1955270648
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 0,
+   "chance_go": 0.2,
+   "gain_total_dh": 1954543596
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 0,
+   "chance_go": 0.3,
+   "gain_total_dh": 1939553823
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 25000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1950050059
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 25000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1950050059
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 25000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1950090059
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 25000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1949861983
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 25000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1937117390
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 50000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1939890276
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 50000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1939890276
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 50000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1939900276
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 50000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1940010276
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 50000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1931020443
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 100000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1919089743
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 100000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1919089743
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 100000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1919089743
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 100000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1919109743
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 100000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1913291708
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 200000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 200000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 200000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 200000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.01,
+   "gain_go_dh": 200000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1875306867
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 0,
+   "chance_go": 0.05,
+   "gain_total_dh": 1954876054
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 0,
+   "chance_go": 0.1,
+   "gain_total_dh": 1954876054
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 0,
+   "chance_go": 0.15,
+   "gain_total_dh": 1954701862
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 0,
+   "chance_go": 0.2,
+   "gain_total_dh": 1954145766
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 0,
+   "chance_go": 0.3,
+   "gain_total_dh": 1939425189
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 25000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1949906800
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 25000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1949906800
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 25000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1949936800
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 25000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1949698724
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 25000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1937117390
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 50000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1939890276
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 50000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1939890276
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 50000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1939900276
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 50000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1940010276
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 50000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1931020443
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 100000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1919089743
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 100000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1919089743
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 100000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1919089743
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 100000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1919109743
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 100000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1913291708
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 200000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 200000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 200000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 200000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.015,
+   "gain_go_dh": 200000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1875306867
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 0,
+   "chance_go": 0.05,
+   "gain_total_dh": 1953693469
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 0,
+   "chance_go": 0.1,
+   "gain_total_dh": 1953693469
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 0,
+   "chance_go": 0.15,
+   "gain_total_dh": 1953703469
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 0,
+   "chance_go": 0.2,
+   "gain_total_dh": 1953272207
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 0,
+   "chance_go": 0.3,
+   "gain_total_dh": 1939256993
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 25000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1950046800
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 25000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1950046800
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 25000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1950056800
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 25000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1949798724
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 25000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1937117390
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 50000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1939910276
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 50000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1939910276
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 50000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1939920276
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 50000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1940030276
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 50000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1931020443
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 100000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1919089743
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 100000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1919089743
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 100000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1919089743
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 100000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1919109743
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 100000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1913291708
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 200000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 200000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 200000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 200000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1876736604
+  },
+  {
+   "gain_go": 0.02,
+   "gain_go_dh": 200000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1875306867
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 0,
+   "chance_go": 0.05,
+   "gain_total_dh": 1947258095
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 0,
+   "chance_go": 0.1,
+   "gain_total_dh": 1947258095
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 0,
+   "chance_go": 0.15,
+   "gain_total_dh": 1947258095
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 0,
+   "chance_go": 0.2,
+   "gain_total_dh": 1947308095
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 0,
+   "chance_go": 0.3,
+   "gain_total_dh": 1937533677
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 25000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1945738236
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 25000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1945738236
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 25000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1945738236
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 25000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1945788236
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 25000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1936400216
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 50000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1937810343
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 50000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1937810343
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 50000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1937810343
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 50000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1937840343
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 50000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1930864779
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 100000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1918111522
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 100000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1918111522
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 100000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1918111522
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 100000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1918121522
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 100000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1913331708
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 200000,
+   "chance_go": 0.05,
+   "gain_total_dh": 1876756604
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 200000,
+   "chance_go": 0.1,
+   "gain_total_dh": 1876756604
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 200000,
+   "chance_go": 0.15,
+   "gain_total_dh": 1876756604
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 200000,
+   "chance_go": 0.2,
+   "gain_total_dh": 1876756604
+  },
+  {
+   "gain_go": 0.03,
+   "gain_go_dh": 200000,
+   "chance_go": 0.3,
+   "gain_total_dh": 1875326867
+  }
+ ],
+ "couts": {
+  "0.80": {
+   "regle_go": {
+    "joues": 460,
+    "victoires": 196,
+    "gain_dh": 678594231,
+    "gain_points": 40.6975,
+    "frais_dh": 4600000,
+    "taux_victoire": 0.4260869565217391,
+    "gain_par_ao_joue_dh": 1475205,
+    "marches": 493,
+    "decisions": {
+     "GO": 460,
+     "A_ETUDIER": 3,
+     "NO_GO": 30
+    },
+    "petits_marches": {
+     "joues": 187,
+     "victoires": 109,
+     "gain_dh": 585319440,
+     "gain_points": 23.1115,
+     "frais_dh": 1870000,
+     "taux_victoire": 0.5828877005347594,
+     "gain_par_ao_joue_dh": 3130050,
+     "marches": 0
+    },
+    "gros_marches": {
+     "joues": 273,
+     "victoires": 87,
+     "gain_dh": 93274791,
+     "gain_points": 17.586,
+     "frais_dh": 2730000,
+     "taux_victoire": 0.31868131868131866,
+     "gain_par_ao_joue_dh": 341666,
+     "marches": 0
+    }
+   },
+   "regle_go_ou_a_etudier": {
+    "joues": 463,
+    "victoires": 196,
+    "gain_dh": 678564231,
+    "gain_points": 40.6975,
+    "frais_dh": 4630000,
+    "taux_victoire": 0.42332613390928725,
+    "gain_par_ao_joue_dh": 1465581,
+    "marches": 493,
+    "decisions": {
+     "GO": 460,
+     "A_ETUDIER": 3,
+     "NO_GO": 30
+    },
+    "petits_marches": {
+     "joues": 187,
+     "victoires": 109,
+     "gain_dh": 585319440,
+     "gain_points": 23.1115,
+     "frais_dh": 1870000,
+     "taux_victoire": 0.5828877005347594,
+     "gain_par_ao_joue_dh": 3130050,
+     "marches": 0
+    },
+    "gros_marches": {
+     "joues": 276,
+     "victoires": 87,
+     "gain_dh": 93244791,
+     "gain_points": 17.586,
+     "frais_dh": 2760000,
+     "taux_victoire": 0.31521739130434784,
+     "gain_par_ao_joue_dh": 337843,
+     "marches": 0
+    }
+   },
+   "toujours_0_95": {
+    "joues": 493,
+    "victoires": 236,
+    "gain_dh": 522404341,
+    "gain_points": 35.4,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.4787018255578093,
+    "gain_par_ao_joue_dh": 1059644,
+    "marches": 493
+   },
+   "regle_simple_2025": {
+    "taux": [
+     1.05,
+     1.03,
+     1.025
+    ],
+    "joues": 493,
+    "victoires": 154,
+    "gain_dh": 638346353,
+    "gain_points": 37.195,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.31237322515212984,
+    "gain_par_ao_joue_dh": 1294820,
+    "marches": 493
+   },
+   "ligne_regle_simple_affichee": {
+    "joues": 493,
+    "victoires": 154,
+    "gain_dh": 638346353,
+    "gain_points": 37.195,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.31237322515212984,
+    "gain_par_ao_joue_dh": 1294820,
+    "marches": 493
+   },
+   "taux_fixe_2025_global": {
+    "taux": 1.04,
+    "joues": 493,
+    "victoires": 155,
+    "gain_dh": 712349087,
+    "gain_points": 37.2,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.3144016227180527,
+    "gain_par_ao_joue_dh": 1444927,
+    "marches": 493
+   },
+   "taux_fixe_2025_par_tiers": {
+    "taux": [
+     1.05,
+     1.03,
+     1.025
+    ],
+    "joues": 493,
+    "victoires": 154,
+    "gain_dh": 638346353,
+    "gain_points": 37.195,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.31237322515212984,
+    "gain_par_ao_joue_dh": 1294820,
+    "marches": 493
+   },
+   "taux_fixe_c2_meilleure_victoire": {
+    "taux": 0.82,
+    "joues": 493,
+    "victoires": 286,
+    "gain_dh": 65767522,
+    "gain_points": 5.72,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.5801217038539553,
+    "gain_par_ao_joue_dh": 133403,
+    "marches": 493
+   },
+   "bat_toujours_0_95": true,
+   "au_moins_aussi_bonne_que_la_regle_simple": true,
+   "regle_au_moins_aussi_bonne_que_les_trois": false
+  },
+  "0.85": {
+   "regle_go": {
+    "joues": 444,
+    "victoires": 186,
+    "gain_dh": 465513456,
+    "gain_points": 30.387,
+    "frais_dh": 4440000,
+    "taux_victoire": 0.4189189189189189,
+    "gain_par_ao_joue_dh": 1048454,
+    "marches": 493,
+    "decisions": {
+     "GO": 444,
+     "A_ETUDIER": 4,
+     "NO_GO": 45
+    },
+    "petits_marches": {
+     "joues": 183,
+     "victoires": 108,
+     "gain_dh": 405214114,
+     "gain_points": 18.13,
+     "frais_dh": 1830000,
+     "taux_victoire": 0.5901639344262295,
+     "gain_par_ao_joue_dh": 2214285,
+     "marches": 0
+    },
+    "gros_marches": {
+     "joues": 261,
+     "victoires": 78,
+     "gain_dh": 60299342,
+     "gain_points": 12.257,
+     "frais_dh": 2610000,
+     "taux_victoire": 0.2988505747126437,
+     "gain_par_ao_joue_dh": 231032,
+     "marches": 0
+    }
+   },
+   "regle_go_ou_a_etudier": {
+    "joues": 448,
+    "victoires": 187,
+    "gain_dh": 465544718,
+    "gain_points": 30.5295,
+    "frais_dh": 4480000,
+    "taux_victoire": 0.4174107142857143,
+    "gain_par_ao_joue_dh": 1039162,
+    "marches": 493,
+    "decisions": {
+     "GO": 444,
+     "A_ETUDIER": 4,
+     "NO_GO": 45
+    },
+    "petits_marches": {
+     "joues": 184,
+     "victoires": 108,
+     "gain_dh": 405204114,
+     "gain_points": 18.13,
+     "frais_dh": 1840000,
+     "taux_victoire": 0.5869565217391305,
+     "gain_par_ao_joue_dh": 2202196,
+     "marches": 0
+    },
+    "gros_marches": {
+     "joues": 264,
+     "victoires": 79,
+     "gain_dh": 60340603,
+     "gain_points": 12.3995,
+     "frais_dh": 2640000,
+     "taux_victoire": 0.29924242424242425,
+     "gain_par_ao_joue_dh": 228563,
+     "marches": 0
+    }
+   },
+   "toujours_0_95": {
+    "joues": 493,
+    "victoires": 236,
+    "gain_dh": 346626227,
+    "gain_points": 23.6,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.4787018255578093,
+    "gain_par_ao_joue_dh": 703096,
+    "marches": 493
+   },
+   "regle_simple_2025": {
+    "taux": [
+     1.05,
+     1.03,
+     1.0275
+    ],
+    "joues": 493,
+    "victoires": 155,
+    "gain_dh": 509435785,
+    "gain_points": 29.705,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.3144016227180527,
+    "gain_par_ao_joue_dh": 1033338,
+    "marches": 493
+   },
+   "ligne_regle_simple_affichee": {
+    "joues": 493,
+    "victoires": 155,
+    "gain_dh": 509435785,
+    "gain_points": 29.705,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.3144016227180527,
+    "gain_par_ao_joue_dh": 1033338,
+    "marches": 493
+   },
+   "taux_fixe_2025_global": {
+    "taux": 1.05,
+    "joues": 493,
+    "victoires": 129,
+    "gain_dh": 498739760,
+    "gain_points": 25.8,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.2616632860040568,
+    "gain_par_ao_joue_dh": 1011643,
+    "marches": 493
+   },
+   "taux_fixe_2025_par_tiers": {
+    "taux": [
+     1.05,
+     1.03,
+     1.0275
+    ],
+    "joues": 493,
+    "victoires": 155,
+    "gain_dh": 509435785,
+    "gain_points": 29.705,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.3144016227180527,
+    "gain_par_ao_joue_dh": 1033338,
+    "marches": 493
+   },
+   "taux_fixe_c2_meilleure_victoire": {
+    "taux": 0.82,
+    "joues": 493,
+    "victoires": 286,
+    "gain_dh": -110976283,
+    "gain_points": -8.58,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.5801217038539553,
+    "gain_par_ao_joue_dh": -225104,
+    "marches": 493
+   },
+   "bat_toujours_0_95": true,
+   "au_moins_aussi_bonne_que_la_regle_simple": false,
+   "regle_au_moins_aussi_bonne_que_les_trois": false
+  },
+  "0.90": {
+   "regle_go": {
+    "joues": 424,
+    "victoires": 176,
+    "gain_dh": 320106173,
+    "gain_points": 21.662,
+    "frais_dh": 4240000,
+    "taux_victoire": 0.41509433962264153,
+    "gain_par_ao_joue_dh": 754967,
+    "marches": 493,
+    "decisions": {
+     "GO": 424,
+     "A_ETUDIER": 2,
+     "NO_GO": 67
+    },
+    "petits_marches": {
+     "joues": 180,
+     "victoires": 103,
+     "gain_dh": 282823951,
+     "gain_points": 13.295,
+     "frais_dh": 1800000,
+     "taux_victoire": 0.5722222222222222,
+     "gain_par_ao_joue_dh": 1571244,
+     "marches": 0
+    },
+    "gros_marches": {
+     "joues": 244,
+     "victoires": 73,
+     "gain_dh": 37282222,
+     "gain_points": 8.367,
+     "frais_dh": 2440000,
+     "taux_victoire": 0.29918032786885246,
+     "gain_par_ao_joue_dh": 152796,
+     "marches": 0
+    }
+   },
+   "regle_go_ou_a_etudier": {
+    "joues": 426,
+    "victoires": 176,
+    "gain_dh": 320086173,
+    "gain_points": 21.662,
+    "frais_dh": 4260000,
+    "taux_victoire": 0.4131455399061033,
+    "gain_par_ao_joue_dh": 751376,
+    "marches": 493,
+    "decisions": {
+     "GO": 424,
+     "A_ETUDIER": 2,
+     "NO_GO": 67
+    },
+    "petits_marches": {
+     "joues": 181,
+     "victoires": 103,
+     "gain_dh": 282813951,
+     "gain_points": 13.295,
+     "frais_dh": 1810000,
+     "taux_victoire": 0.569060773480663,
+     "gain_par_ao_joue_dh": 1562508,
+     "marches": 0
+    },
+    "gros_marches": {
+     "joues": 245,
+     "victoires": 73,
+     "gain_dh": 37272222,
+     "gain_points": 8.367,
+     "frais_dh": 2450000,
+     "taux_victoire": 0.2979591836734694,
+     "gain_par_ao_joue_dh": 152132,
+     "marches": 0
+    }
+   },
+   "toujours_0_95": {
+    "joues": 493,
+    "victoires": 236,
+    "gain_dh": 170848114,
+    "gain_points": 11.8,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.4787018255578093,
+    "gain_par_ao_joue_dh": 346548,
+    "marches": 493
+   },
+   "regle_simple_2025": {
+    "taux": [
+     1.05,
+     1.03,
+     1.0275
+    ],
+    "joues": 493,
+    "victoires": 155,
+    "gain_dh": 379347114,
+    "gain_points": 21.955,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.3144016227180527,
+    "gain_par_ao_joue_dh": 769467,
+    "marches": 493
+   },
+   "ligne_regle_simple_affichee": {
+    "joues": 493,
+    "victoires": 155,
+    "gain_dh": 379347114,
+    "gain_points": 21.955,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.3144016227180527,
+    "gain_par_ao_joue_dh": 769467,
+    "marches": 493
+   },
+   "taux_fixe_2025_global": {
+    "taux": 1.05,
+    "joues": 493,
+    "victoires": 129,
+    "gain_dh": 372822320,
+    "gain_points": 19.35,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.2616632860040568,
+    "gain_par_ao_joue_dh": 756232,
+    "marches": 493
+   },
+   "taux_fixe_2025_par_tiers": {
+    "taux": [
+     1.05,
+     1.03,
+     1.0275
+    ],
+    "joues": 493,
+    "victoires": 155,
+    "gain_dh": 379347114,
+    "gain_points": 21.955,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.3144016227180527,
+    "gain_par_ao_joue_dh": 769467,
+    "marches": 493
+   },
+   "taux_fixe_c2_meilleure_victoire": {
+    "taux": 0.82,
+    "joues": 493,
+    "victoires": 286,
+    "gain_dh": -287720089,
+    "gain_points": -22.88,
+    "frais_dh": 4930000,
+    "taux_victoire": 0.5801217038539553,
+    "gain_par_ao_joue_dh": -583611,
+    "marches": 493
+   },
+   "bat_toujours_0_95": true,
+   "au_moins_aussi_bonne_que_la_regle_simple": false,
+   "regle_au_moins_aussi_bonne_que_les_trois": false
+  }
+ },
+ "effet_des_frais": [
+  {
+   "frais_dh": 0.0,
+   "0.80": {
+    "go": 491,
+    "a_etudier": 1,
+    "no_go": 1,
+    "gain_dh": 683461233
+   },
+   "0.85": {
+    "go": 490,
+    "a_etudier": 2,
+    "no_go": 1,
+    "gain_dh": 470443318
+   },
+   "0.90": {
+    "go": 492,
+    "a_etudier": 0,
+    "no_go": 1,
+    "gain_dh": 324858893
+   }
+  },
+  {
+   "frais_dh": 10000.0,
+   "0.80": {
+    "go": 460,
+    "a_etudier": 3,
+    "no_go": 30,
+    "gain_dh": 678594231
+   },
+   "0.85": {
+    "go": 444,
+    "a_etudier": 4,
+    "no_go": 45,
+    "gain_dh": 465513456
+   },
+   "0.90": {
+    "go": 424,
+    "a_etudier": 2,
+    "no_go": 67,
+    "gain_dh": 320106173
+   }
+  },
+  {
+   "frais_dh": 30000.0,
+   "0.80": {
+    "go": 397,
+    "a_etudier": 4,
+    "no_go": 92,
+    "gain_dh": 670107753
+   },
+   "0.85": {
+    "go": 360,
+    "a_etudier": 3,
+    "no_go": 130,
+    "gain_dh": 457630675
+   },
+   "0.90": {
+    "go": 323,
+    "a_etudier": 3,
+    "no_go": 167,
+    "gain_dh": 312307040
+   }
+  }
+ ],
+ "feu_vert": {
+  "bat_0_95": 3,
+  "bat_regle_simple": 1,
+  "sur": 3,
+  "ok": false
+ }
+}

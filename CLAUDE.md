@@ -58,9 +58,13 @@ de donner un avis.
 - Les calculs interactifs sont faits dans le navigateur, en JavaScript natif : taux final pondéré,
   prix de référence, simulation, décision. Ils sont recalculés instantanément à chaque modification
   (marché similaire décoché, société retirée, taux modifié, coût saisi).
-- Le simulateur existe en deux copies identiques : JavaScript (interface) et Python (backtest).
-  Un fichier de cas de test commun (tests/cas_simulation.json) garantit qu'elles donnent le même
-  résultat.
+- Trois calculs existent en deux copies identiques, JavaScript (interface) et Python (backtest), chacune
+  avec son fichier de cas de test commun :
+  - le simulateur : statique/simulateur.js ↔ copilote/simulateur.py (tests/cas_simulation.json) ;
+  - le nombre de concurrents (espérance, recalage) : statique/analyse_calcul.js ↔ copilote/probables.py
+    (tests/cas_concurrents.json) ;
+  - la décision et l'éligibilité : statique/decision.js ↔ copilote/decision.py + copilote/eligibilite.py
+    (tests/cas_decision.json).
 
 ## Règles métier
 - Taux d'une offre : r = montant / estimation. Tous les calculs se font en taux.
@@ -119,7 +123,7 @@ de donner un avis.
   Seuils FEU VERT de l'étape A (décision du 03/11/2026) : top 15 ≥ 30 % ; vrai gagnant dans le top 30 ≥ 40 % ;
   fourchette 80 % du nombre de concurrents entre 70 et 90 % (500 marchés de 2026). E.G.R : groupes en étoile
   gardés, sans chaînage.
-- [ ] C Taux de chaque société + simulation de l'ouverture des plis
+- [x] C Taux de chaque société + simulation de l'ouverture des plis (validée avec C2 le 04/11/2026)
   C2 (décisions du 04/11/2026) : (b) jugé contre l'étape 4 sur les mêmes marchés ; nombre de concurrents recalé
   selon le nombre prévu ; taux fixes de comparaison choisis sur 2025 ; plancher légal (décret 2-22-431 : offre à
   plus de 20 % sous l'estimation écartée d'office) → point recommandé et zone jamais sous 0,82, avertissement
@@ -127,8 +131,22 @@ de donner un avis.
 - [x] D Notre entreprise et décision (04/11/2026) : livrée avec le critère du taux fixe KO (la règle bat « toujours 0,95 »
   aux 3 coûts mais pas le meilleur taux fixe de 2025) ; écart accepté par Hamza, amélioration prévue en D2 ; ligne
   « Règle simple apprise sur 2025 » dans le tableau de choix pour comparer ; rapport rapports/copilote_etape_D.md
-- [ ] D2 Meilleur prix recommandé : calibration plus fine près de 1,00 apprise sur ~1 000 marchés de 2025, et/ou prix
-  recommandé stabilisé (gain lissé ±0,02), choisis sur 2025 ; critère : battre le meilleur taux fixe de 2025 pour 2 coûts sur 3
-- [ ] 5 Concurrents + taux   - [ ] 6 Simulateur   - [ ] 7 Page d'analyse   - [ ] 8 Décision
-- [ ] 9 Finitions et déploiement
+- [~] D2 Corriger la cause du critère KO de D — **sur la branche `copilote`, PAS fusionnée** (09/11/2026) :
+  deux critères FEU VERT sur quatre restent KO (règle simple : 1 coût sur 3, écart non significatif à 0,85 et 0,90 ;
+  calibration : 8 tranches sur 10). Corrigé en revanche : fidélité de la distribution 14–18 → 2,05 points, biais de
+  la chance sur les gros marchés à 1,02 −22 → −5 points, gain contre « toujours 0,95 » +30/+34/+87 %. Recul sur deux
+  critères de C2 (intervalle 80 % du prix de référence 0,784 → 0,656 ; erreur 0,0256 → 0,0268). Décision attendue de
+  Hamza : rapports/copilote_etape_D2.md § 8. Ce qui a été fait : la « foule » des offres à l'estimation
+  (33,7 % des offres entre 0,995 et 1,005, gagnants sous-représentés entre 1,0005 et 1,005) est modélisée par société
+  (probabilité d'offrir dans la foule, rapprochée du segment ; une offre de foule n'est pas décalée par l'effet de
+  marché) ; chance recalibrée sur 1 000 marchés de 2025, nombre de tranches par validation croisée sur 2025 ;
+  frais fixes de soumission dans le profil (préparation du dossier + immobilisation de la caution) et gain espéré NET ;
+  point recommandé = maximum du gain net lissé, largeur réglée sur 2025.
+  FEU VERT : mieux que « toujours 0,95 » aux 3 coûts (OK) ; au moins aussi bien que la « règle simple de 2025 » pour
+  2 coûts sur 3 (KO, 1 sur 3) ; distribution des offres simulées fidèle à ±2 points par tranche (KO, 2,05) ;
+  9 tranches de calibration sur 10 à ±5 points (KO, 8 sur 10).
+  Réglages appris sur 2025 : bande de la foule 0,98–1,04 (120 classes), facteur de marché 1,0 (était 1,8), aléa de la
+  part de foule 1,0, lissage du gain ±0,03, calibration à six termes (prix, prix², taille du marché), une seule tranche
+  (validation croisée). Frais fixes de soumission dans le profil de l'entreprise, gain espéré NET, seuil GO en DH.
+- [ ] Finitions et déploiement (remettre COPILOTE_CODE_EXIGE et COPILOTE_PRIVE, page d'analyse à 390 px, journal)
 (Cocher ici à la fin de chaque étape validée.)

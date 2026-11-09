@@ -3,7 +3,8 @@ avec les nouvelles prévisions.
 
     GET /api/copilote/decision/{ref}?lot=   →  donnees(...) : notre profil, les qualifications de l'AO, l'historique de
                                                l'acheteur, le plan de charge, le délai, la soumission déjà enregistrée,
-                                               les seuils (reglages.json) et les phrases.
+                                               les frais fixes de la soumission (étape D2), les seuils (reglages.json)
+                                               et les phrases.
 """
 from __future__ import annotations
 
@@ -34,6 +35,17 @@ def stats_acheteur(hist, cles: list[str], avant: str | None) -> dict:
     return {"n": total, "infructueux": {"n": inf, "total": total, "taux": (inf / total) if total else 0.0}}
 
 
+def caution_ao(ao, ref_annonce: str, lot: str | None) -> float | None:
+    """La caution provisoire annoncée : celle du lot s'il y en a une, sinon celle de l'AO."""
+    if lot:
+        r = ao.execute("SELECT caution_provisoire FROM appels_lots WHERE ref_annonce = ? AND lot = ?",
+                       (ref_annonce, lot)).fetchone()
+        if r and r[0]:
+            return float(r[0])
+    r = ao.execute("SELECT caution_provisoire FROM appels_ouverts WHERE ref_annonce = ?", (ref_annonce,)).fetchone()
+    return float(r[0]) if r and r[0] else None
+
+
 def donnees(dossier: dict, ao, hist, ret, aujourdhui: date | None = None) -> dict:
     """Tout ce qu'il faut à la page pour décider, en plus du dossier d'analyse."""
     a = dossier["ao"]
@@ -45,6 +57,7 @@ def donnees(dossier: dict, ao, hist, ret, aujourdhui: date | None = None) -> dic
         "profil": profil,
         "lignes_ao": lignes, "exigences": exig,
         "cout_defaut": entreprise.cout_par_defaut(profil, (a.get("famille") or {}).get("code")),
+        "frais": entreprise.frais_fixes(profil, a.get("estimation"), caution_ao(ao, a["ref_annonce"], a.get("lot"))),
         "acheteur": stats,
         "plan": {"en_cours": soumissions.en_cours(ret, aujourdhui), "max": profil["plan_charge_max"]},
         "jours": soumissions.jours_restants(a.get("date_limite"), aujourdhui),
@@ -90,12 +103,15 @@ def decision_figee(dossier: dict, simulation: dict | None, profil: dict, prevu: 
     xs, chance = simulation["grille"], simulation["chance"]
     if not isinstance(xs, list):
         xs = [(xs["debut"] + j) / xs["denominateur"] for j in range(xs["n"])]
-    ev = decision.evaluer(xs, chance, E, cout["taux"] * E, profil["marge_min"], reg)
+    # La caution de l'AO n'est pas dans le dossier : la prévision figée prend la caution supposée (part de l'estimation).
+    frais = entreprise.frais_fixes(profil, E)
+    ev = decision.evaluer(xs, chance, E, cout["taux"] * E, profil["marge_min"], reg, prevu, frais["total"])
     exig = eligibilite.exigences_de([(q["code"], q["classe"]) for q in a.get("qualifications") or []])
     elig = eligibilite.verifier(exig, entreprise.qualifs_par_code(profil)) if exig else None
     d = decision.decider(ev, elig, signaux(dossier, prevu, jours=soumissions.jours_restants(a.get("date_limite")), reg=reg), reg)
     reco = ev["reco"]
     return {"cout_taux": cout["taux"], "origine_cout": cout["origine"], "marge_min": profil["marge_min"],
+            "frais_dh": frais["total"],
             "decision": d["decision"], "confiance": d["confiance"], "raisons": [r["code"] for r in d["raisons"]],
             "x": None if not reco else reco["x"], "chance": None if not reco else reco["chance"],
             "gain": None if not reco else reco["gain"],

@@ -53,9 +53,29 @@ class Profil(Base):
         journal = bob.get("/api/copilote/entreprise").json()["journal"]
         self.assertTrue(any(j["auteur"] == "Bob" and j["action"] == "profil.marge_min" for j in journal))
 
+    def test_frais_fixes_de_soumission(self):
+        """Étape D2 : préparation du dossier + immobilisation de la caution provisoire."""
+        r = self.alice.put("/api/copilote/entreprise", json={**PROFIL, "frais_dossier": 10000,
+                                                             "caution_taux_mois": 0.01, "caution_duree_mois": 6})
+        self.assertEqual(r.status_code, 200, r.text)
+        p = r.json()["profil"]
+        self.assertEqual((p["frais_dossier"], p["caution_taux_mois"], p["caution_duree_mois"]), (10000.0, 0.01, 6.0))
+        self.assertEqual(p["meta"]["frais_dossier"]["auteur"], "Alice")
+        # caution annoncée par l'AO : 200 000 × 1 % × 6 mois = 12 000, plus 10 000 de dossier
+        f = entreprise.frais_fixes(p, 10_000_000, 200_000)
+        self.assertEqual((f["total"], f["immobilisation"], f["caution_estimee"]), (22000.0, 12000.0, False))
+        # caution non annoncée : 1,5 % de l'estimation
+        f = entreprise.frais_fixes(p, 10_000_000)
+        self.assertEqual((f["caution"], f["total"], f["caution_estimee"]), (150000.0, 19000.0, True))
+        self.assertEqual(entreprise.frais_fixes({}, 10_000_000)["total"], 0.0)
+        d = self.alice.get("/api/copilote/decision/AO1").json()
+        self.assertEqual(d["frais"]["dossier"], 10000.0)
+        self.assertGreater(d["frais"]["total"], 10000.0)
+
     def test_valeurs_refusees(self):
         for mauvais in ({"marge_min": 5}, {"cout_defaut": 0.01}, {"qualifs": [{"code": "zzz", "classe": "3"}]},
-                        {"qualifs": [{"code": "B.1", "classe": "9"}]}):
+                        {"qualifs": [{"code": "B.1", "classe": "9"}]},
+                        {"caution_taux_mois": 2}, {"caution_duree_mois": 500}, {"frais_dossier": -1}):
             r = self.alice.put("/api/copilote/entreprise", json={**PROFIL, **mauvais})
             self.assertEqual(r.status_code, 422, mauvais)
 

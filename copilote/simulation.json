@@ -5,7 +5,10 @@
     "bonus_acheteur": 3.0,
     "k_moyenne": 3.0,
     "k_sigma": 1.0,
-    "facteur_sigma": 0.8
+    "facteur_sigma": 0.8,
+    "foule_bas": 0.98,
+    "foule_haut": 1.04,
+    "foule_classes": 120
   },
   "ajuste_sur": {
     "annee": "2025",
@@ -19,81 +22,107 @@
     "duree_s": 198
   },
   "simulation": {
-    "facteur_marche": 1.8,
+    "facteur_marche": 1.0,
     "plancher": 0.82,
     "alerte": 0.85,
+    "forme_echelle": 1.0,
+    "foule_dispersion": 1.0,
+    "foule_reglee": {
+      "annee": "2025",
+      "marches": 150,
+      "pire_ecart_points": 1.75,
+      "dans80": 0.6,
+      "mae": 0.0204,
+      "appris_jusqu_au": "2025-12-31"
+    },
     "calibration": {
-      "bornes": [
-        5.5,
-        10.5
-      ],
+      "bornes": [],
       "a": [
-        -0.22505,
-        -0.93983,
-        -0.9772
+        -0.02127
       ],
       "b": [
-        0.78382,
-        0.4198,
-        0.43536
+        0.68552
       ],
       "g": [
-        -1.42714,
-        -5.42299,
-        -4.6118
+        -3.69528
+      ],
+      "h": [
+        -15.44946
+      ],
+      "e": [
+        0.56413
+      ],
+      "f": [
+        0.13464
       ]
     },
     "fixes_2025": {
       "1-2": {
-        "taux": 0.8325,
-        "victoires": 0.96,
-        "n": 100
+        "taux": 0.82,
+        "victoires": 0.9565,
+        "n": 345
       },
       "3-4": {
         "taux": 0.82,
-        "victoires": 0.6102,
-        "n": 59
+        "victoires": 0.6042,
+        "n": 192
       },
       "5-7": {
-        "taux": 1.01,
-        "victoires": 0.3636,
-        "n": 44
+        "taux": 0.82,
+        "victoires": 0.4091,
+        "n": 132
       },
       "8+": {
         "taux": 1.0175,
-        "victoires": 0.1183,
-        "n": 93
+        "victoires": 0.1073,
+        "n": 317
       },
       "tout": {
         "taux": 0.82,
-        "victoires": 0.5,
-        "n": 296
+        "victoires": 0.5335,
+        "n": 986
       }
     },
     "appris": {
       "annee": "2025",
-      "marches": 296,
+      "marches": 986,
       "tranches_calibration": [
         {
           "de": 0.0,
-          "a": 5.5,
-          "marches": 97,
-          "couples": 7857
-        },
-        {
-          "de": 5.5,
-          "a": 10.5,
-          "marches": 97,
-          "couples": 7857
-        },
-        {
-          "de": 10.5,
           "a": null,
-          "marches": 102,
-          "couples": 8262
+          "marches": 986,
+          "couples": 79866
         }
       ],
-      "appris_jusqu_au": "2025-12-31"
+      "appris_jusqu_au": "2025-12-31",
+      "tranches_choisies": 1,
+      "validation_croisee": [
+        {
+          "tranches": 1,
+          "perte": 0.497767,
+          "blocs": 5
+        },
+        {
+          "tranches": 2,
+          "perte": 0.497975,
+          "blocs": 5
+        },
+        {
+          "tranches": 3,
+          "perte": 0.498127,
+          "blocs": 5
+        },
+        {
+          "tranches": 4,
+          "perte": 0.498756,
+          "blocs": 5
+        },
+        {
+          "tranches": 5,
+          "perte": 0.500161,
+          "blocs": 5
+        }
+      ]
     }
   }
 }

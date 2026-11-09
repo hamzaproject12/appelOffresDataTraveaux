@@ -1,6 +1,9 @@
 """Étape C : réglage des taux (2025) et backtest de la simulation (2026, AO REJEU, REJEU-R).
 
     python -m copilote.mesures_simulation ajuster [--n 300]     réglages des taux → copilote/simulation.json
+    python -m copilote.mesures_simulation foule [--n 150]       étape D2 : bande de la foule, facteur de marché,
+                                                                 échelle de la forme et dispersion de la part de
+                                                                 foule, choisis sur 2025 → simulation.json
     python -m copilote.mesures_simulation mesurer [--n 500]     500 marchés de 2026 (graine 1, ceux de A2)
     python -m copilote.mesures_simulation rejeux                les 20 AO REJEU (par l'API interne)
     python -m copilote.mesures_simulation tout                  mesurer + rejeux → rapports/copilote_etape_C2_mesures.json
@@ -20,6 +23,9 @@ Mesures (la vérité : les offres réellement déposées, jamais vues par le mot
      (médiane des prix de référence des 20 marchés les plus similaires) sur les mêmes marchés ;
   c) calibration : la chance annoncée pour x = 0,85 … 1,10 et au point recommandé, contre le résultat réel de
      notre offre fictive insérée parmi les vraies offres (donnees.rejouer_attribution, règle de construire_base) ;
+  e) fidélité de la distribution (étape D2) : la part des offres SIMULÉES et la part des offres RÉELLES dans
+     chaque tranche de taux (les tranches de la foule : 0,995–0,9995, 0,9995–1,0005, 1,0005–1,005…), mises
+     en commun sur tous les marchés mesurés. Critère : ±2 points par tranche.
   d) victoires au point recommandé, contre le meilleur taux fixe de chaque tranche de nombre d'offres CHOISI SUR
      2025 puis appliqué tel quel (étape C2), et contre l'offre fixe à 0,95. Le meilleur taux choisi après coup sur
      les marchés mesurés n'est donné qu'à titre d'information (borne haute). Taux fixes et point recommandé
@@ -29,6 +35,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import statistics
 import sys
 import time
@@ -40,6 +47,11 @@ from . import analyse, bases, config, mesures_probables as mp, probables, reglag
 from .donnees import CLE_FICTIVE, TRANCHES, rejouer_attribution, tranche_de
 
 SORTIE = config.RAPPORTS / "copilote_etape_C2_mesures.json"
+# Étape D2 : les tranches de taux de la mesure de fidélité (bornes hautes exclues, la dernière ouverte).
+TRANCHES_TAUX = (0.90, 0.95, 0.98, 0.995, 0.9995, 1.0005, 1.005, 1.02, 1.05, 1.10)
+CLES_CALIBRATION = ("bornes", "a", "b", "g", "h", "e", "f")
+SCENARIOS_FIDELITE = 400                 # scénarios rejoués par marché pour la distribution des offres simulées
+ECART_FIDELITE = 2.0                     # points de pourcentage admis par tranche
 X_CALIBRATION = (0.85, 0.90, 0.95, 1.00, 1.05, 1.10)
 FIXES = [round((3200 + 10 * k) / 4000, 4) for k in range(161)]      # 0,80 à 1,20 par 0,0025
 TIERS_CALIBRATION = 3                    # tranches de nombre prévu de la calibration logistique : les tiers de 2025
@@ -94,7 +106,7 @@ def verite_unite(u) -> dict | None:
     if not u.estimation or a.reference is None:
         return None
     v = {"p": a.reference / u.estimation, "nb_offres": a.nb_offres, "tranche": tranche_de(a.nb_offres),
-         "attribue": bool(u.cle_gagnant)}
+         "estimation": u.estimation, "attribue": bool(u.cle_gagnant)}
     if v["attribue"]:
         v["gagne"] = lambda x: rejouer_attribution(u, x).cle_gagnant == CLE_FICTIVE
     return v
@@ -102,7 +114,8 @@ def verite_unite(u) -> dict | None:
 
 def mesurer_un(sortie: dict, v: dict, base4: float | None) -> dict:
     pr = sortie["prix_reference"]
-    ligne = {"p_vrai": v["p"], "p_mediane": pr["mediane"], "q10": pr["q10"], "q90": pr["q90"],
+    ligne = {"p_vrai": v["p"], "estimation": v.get("estimation"), "p_mediane": pr["mediane"],
+             "q10": pr["q10"], "q90": pr["q90"],
              "dans80": pr["q10"] is not None and pr["q10"] <= v["p"] <= pr["q90"],
              "erreur": None if pr["mediane"] is None else abs(pr["mediane"] - v["p"]),
              "erreur_etape4": None if base4 is None else abs(base4 - v["p"]),
@@ -126,6 +139,91 @@ def mesurer_un(sortie: dict, v: dict, base4: float | None) -> dict:
         ligne["courbe_brute"] = sortie["chance_brute"]                       # pour la calibration (2025)
         ligne["gagne_grille"] = [v["gagne"](x) for x in xs]
     return ligne
+
+
+# --------------------------------------------------------------------------- fidélité de la distribution (D2)
+
+def libelles_tranches() -> list[str]:
+    bornes = (None,) + TRANCHES_TAUX + (None,)
+    sortie = []
+    for de, a in zip(bornes[:-1], bornes[1:]):
+        if de is None:
+            sortie.append(f"moins de {TRANCHES_TAUX[0]:g}")
+        elif a is None:
+            sortie.append(f"{de:g} et plus")
+        else:
+            sortie.append(f"{de:g} à {a:g}")
+    return sortie
+
+
+def classe_taux(t: float) -> int:
+    k = 0
+    while k < len(TRANCHES_TAUX) and t >= TRANCHES_TAUX[k]:
+        k += 1
+    return k
+
+
+def distribution(valeurs) -> list[int]:
+    h = [0] * (len(TRANCHES_TAUX) + 1)
+    for v in valeurs:
+        h[classe_taux(float(v))] += 1
+    return h
+
+
+def offres_reelles(u) -> list[float]:
+    """Les taux des offres réellement admises du marché (celles qui font le prix de référence)."""
+    from construire_base import offres_du_marche
+    if not u.estimation:
+        return []
+    return [v / u.estimation for v in offres_du_marche(u.concurrents)[0] if v]
+
+
+def offres_simulees(mo: dict, scenarios: int = SCENARIOS_FIDELITE) -> list[float]:
+    """Les taux de toutes les offres admises de `scenarios` scénarios rejoués (graine décalée : la courbe du
+    marché, elle, ne change pas)."""
+    pret = simulateur.preparer(mo)
+    g = simulateur.Generateur((int(mo["graine"]) + 1) & simulateur.M32)
+    sortie = []
+    for _ in range(scenarios):
+        sortie += simulateur._scenario(g, pret)[0]
+    return sortie
+
+
+def ajouter_fidelite(ligne: dict, mo: dict, u, scenarios: int = SCENARIOS_FIDELITE) -> None:
+    ligne["tranches_reelles"] = distribution(offres_reelles(u))
+    ligne["tranches_simulees"] = distribution(offres_simulees(mo, scenarios))
+
+
+def fidelite(lignes: list[dict]) -> list[dict]:
+    """Part des offres par tranche, simulées contre réelles.
+
+    Deux lectures : toutes les offres mises en commun (`part_simulee`, `ecart_points` : c'est le critère FEU VERT),
+    et chaque MARCHÉ comptant pour un (`..._par_marche` : moyenne des parts de chaque marché). La seconde ne mélange
+    pas l'erreur sur le NOMBRE de concurrents à l'erreur sur la distribution des taux — un marché où la simulation
+    attend 6 offres et où il n'y en a eu qu'une pèse 2 000 offres simulées contre une réelle dans la première."""
+    av = [l for l in lignes if l.get("tranches_reelles") and l.get("tranches_simulees")]
+    if not av:
+        return []
+    n = len(TRANCHES_TAUX) + 1
+    sim = [sum(l["tranches_simulees"][k] for l in av) for k in range(n)]
+    reel = [sum(l["tranches_reelles"][k] for l in av) for k in range(n)]
+    ts, tr = sum(sim) or 1, sum(reel) or 1
+    parts_s, parts_r = [], []
+    for l in av:
+        a_s, a_r = sum(l["tranches_simulees"]) or 1, sum(l["tranches_reelles"]) or 1
+        parts_s.append([v / a_s for v in l["tranches_simulees"]])
+        parts_r.append([v / a_r for v in l["tranches_reelles"]])
+    sortie = []
+    for k, nom in enumerate(libelles_tranches()):
+        ps, pr = sim[k] / ts, reel[k] / tr
+        ms_ = float(np.mean([p[k] for p in parts_s]))
+        mr = float(np.mean([p[k] for p in parts_r]))
+        sortie.append({"tranche": nom, "offres_simulees": sim[k], "offres_reelles": reel[k],
+                       "part_simulee": _pct(ps), "part_reelle": _pct(pr),
+                       "ecart_points": round(100 * (ps - pr), 2),
+                       "part_simulee_par_marche": _pct(ms_), "part_reelle_par_marche": _pct(mr),
+                       "ecart_points_par_marche": round(100 * (ms_ - mr), 2)})
+    return sortie
 
 
 # --------------------------------------------------------------------------- résumé
@@ -227,6 +325,7 @@ def resumer(lignes: list[dict], fixes_2025: dict | None = None) -> dict:
                          "offres_simulees": round(float(np.mean([l["offres_simulees"] for l in sous])), 2),
                          "offres_reelles": round(float(np.mean([l["nb_offres"] for l in sous])), 2)})
     sortie["nombre_par_reel"] = reel
+    sortie["fidelite"] = fidelite(lignes)
     sortie["feu_vert"] = feu_vert(sortie)
     return sortie
 
@@ -241,7 +340,14 @@ def feu_vert(r: dict) -> dict:
     rec = r.get("calibration_rec") or {}
     ecart_rec = None if rec.get("annoncee") is None else round(100 * (rec["annoncee"] - rec["reelle"]), 1)
     ok_c = int(sum(bool(abs(b["ecart_points"]) <= 5) for b in cal))
+    fid = r.get("fidelite") or []
+    pire = max((abs(b["ecart_points"]) for b in fid), default=None)
+    pire_m = max((abs(b.get("ecart_points_par_marche") or 0.0) for b in fid), default=None)
     return {k: (bool(v) if isinstance(v, (bool, np.bool_)) else v) for k, v in {
+        "e_fidelite_pire_ecart": pire,
+        "e_fidelite": bool(fid) and pire <= ECART_FIDELITE,
+        "e_fidelite_pire_ecart_par_marche": pire_m,
+        "e_fidelite_par_marche": bool(fid) and pire_m <= ECART_FIDELITE,
         "a_dans80": r.get("dans80") is not None and 0.70 <= r["dans80"] <= 0.90,
         "b_ecart": r.get("mae") is not None and r.get("mae_etape4") is not None and r["mae"] <= r["mae_etape4"],
         "c_tranches_ok": ok_c, "c_tranches": len(cal),
@@ -265,8 +371,122 @@ def garder_courbes(chemin: str, **jeux) -> None:
     import pickle
     with open(chemin, "wb") as f:
         pickle.dump({nom: [{k: l.get(k) for k in ("courbe", "courbe_brute", "gagne_grille", "fixes", "tranche",
-                                                  "nb_offres", "nombre_prevu", "identifiant")}
+                                                  "nb_offres", "nombre_prevu", "identifiant", "estimation")}
                            for l in lignes if "courbe" in l] for nom, lignes in jeux.items()}, f)
+
+
+# --------------------------------------------------------------------------- réglage de la foule (D2, sur 2025)
+
+# La grille du réglage de la foule (étape D2). Une exploration plus large (3 facteurs, échelle 0 et 1, cinq
+# dispersions) a montré que l'échelle de la forme ne change presque rien (0,1 point de fidélité) et que le facteur
+# 1,4 est toujours entre 1,0 et 1,8 : la grille gardée est celle qui décide, pour que la commande reste courte.
+BANDES = ((0.995, 1.005), (0.99, 1.03), (0.98, 1.04), (0.97, 1.05))
+FACTEURS = (1.0, 1.8)
+ECHELLES = (1.0,)
+DISPERSIONS = (0.0, 1.0, 1.5)
+PAS_FOULE = 0.0005                       # largeur d'une classe de la foule
+
+
+def _modeles_annee(annee: str, n: int, graine: int, rtaux: dict | None):
+    """Les modèles de n marchés (hors échantillon d'ajustement), les vraies offres et le vrai prix de référence.
+    Sans la vérité par taux (gagne_grille) : c'est la partie chère, et elle ne sert pas à la fidélité."""
+    r0 = reglages.charger()
+    coefs = probables.charger_coefficients()
+    m = mp.moteur_annee(annee, sauver=True)
+    mem = probables.memoire(bases.historique, bases.chemin_historique())
+    sortie = []
+    for i in mp.indices_simulation(m, annee, n, graine):
+        u = m.corpus.unites[i]
+        v = verite_unite(u)
+        if v is None:
+            continue
+        ctx, comp, _ = _contexte(m, mem, i, r0)
+        d = dossier_leger(mem, ctx, comp, m, r0, coefs, u.ref, u.lot, u.estimation, rtaux)
+        mo = simulateur.modele(d, reglages={"facteur_marche": 1.0, "calibration": None, "forme_echelle": 1.0})
+        sortie.append({"modele": mo, "offres_reelles": offres_reelles(u), "p_vrai": v["p"]})
+    return sortie
+
+
+def _essai_foule(modeles: list[dict], facteur: float, echelle: float, dispersion: float, scenarios: int) -> dict:
+    """Fidélité de la distribution, couverture et erreur du prix de référence pour un jeu de réglages."""
+    n = len(TRANCHES_TAUX) + 1
+    sim = [0] * n
+    reel = [0] * n
+    dedans, erreurs, largeurs = [], [], []
+    for l in modeles:
+        mo = json.loads(json.dumps(l["modele"]))
+        mo["marche"]["sigma"] *= facteur
+        if mo.get("forme"):
+            mo["forme"]["echelle"] = echelle
+        if mo.get("foule"):
+            mo["foule"]["dispersion"] = dispersion
+        for k, v in enumerate(distribution(offres_simulees(mo, scenarios))):
+            sim[k] += v
+        for k, v in enumerate(distribution(l["offres_reelles"])):
+            reel[k] += v
+        pret = simulateur.preparer(mo)
+        g = simulateur.Generateur((int(mo["graine"]) + 7) & simulateur.M32)
+        refs = sorted(p for p in (simulateur.reference_sans(simulateur._scenario(g, pret)[0])
+                                  for _ in range(scenarios)) if p is not None)
+        if refs:
+            q10, q90 = simulateur.quantile(refs, 0.1), simulateur.quantile(refs, 0.9)
+            dedans.append(q10 <= l["p_vrai"] <= q90)
+            largeurs.append(q90 - q10)
+            erreurs.append(abs(simulateur.quantile(refs, 0.5) - l["p_vrai"]))
+    ts, tr = sum(sim) or 1, sum(reel) or 1
+    ec = [100 * (sim[k] / ts - reel[k] / tr) for k in range(n)]
+    return {"facteur_marche": facteur, "forme_echelle": echelle, "foule_dispersion": dispersion,
+            "pire_ecart": round(max(abs(e) for e in ec), 2), "somme_ecarts": round(sum(abs(e) for e in ec), 2),
+            "dans80": _pct(np.mean(dedans)) if dedans else None,
+            "largeur80": _pct(np.mean(largeurs)) if largeurs else None,
+            "mae": _pct(np.mean(erreurs)) if erreurs else None,
+            "ecarts_points": [round(e, 2) for e in ec]}
+
+
+def _cle_choix(e: dict) -> tuple:
+    """L'ordre du choix : la fidélité d'abord (±2 points), puis l'intervalle 80 % entre 70 et 90 % (critère (a)
+    de C2), puis l'erreur sur le prix de référence, puis le pire écart."""
+    dans = e["dans80"] or 0.0
+    return (e["pire_ecart"] > ECART_FIDELITE, not (0.70 <= dans <= 0.90), e["mae"] or 9.9, e["pire_ecart"])
+
+
+def regler_foule(n: int = 150, annee: str = "2025", graine: int = 13, scenarios: int = 300,
+                 ecrire: bool = True) -> dict:
+    """Choisit sur 2025 (hors échantillon) la bande de la foule, le facteur de l'effet de marché, l'échelle de la
+    forme et la dispersion de la part de foule, et les écrit dans copilote/simulation.json."""
+    t0 = time.time()
+    essais = []
+    for bas, haut in BANDES:
+        rt = {**taux.charger_reglages(), "foule_bas": bas, "foule_haut": haut,
+              "foule_classes": int(round((haut - bas) / PAS_FOULE))}
+        modeles = _modeles_annee(annee, n, graine, rt)
+        print(f"  bande {bas} a {haut} : {len(modeles)} marches ({time.time() - t0:.0f} s)", flush=True)
+        for facteur in FACTEURS:
+            for echelle in ECHELLES:
+                for dispersion in DISPERSIONS:
+                    e = {"bande": [bas, haut], **_essai_foule(modeles, facteur, echelle, dispersion, scenarios)}
+                    essais.append(e)
+                    print(f"    f={facteur} w={echelle} nu={dispersion} : pire {e['pire_ecart']:.2f} "
+                          f"dans80 {e['dans80']} mae {e['mae']}", flush=True)
+    choix = min(essais, key=_cle_choix)
+    sortie = {"choix": choix, "essais": essais, "marches": n, "annee": annee, "duree_s": round(time.time() - t0)}
+    if ecrire:
+        with open(taux.FICHIER, encoding="utf-8") as f:
+            tout = json.load(f)
+        bas, haut = choix["bande"]
+        tout.setdefault("taux", {}).update(foule_bas=bas, foule_haut=haut,
+                                           foule_classes=int(round((haut - bas) / PAS_FOULE)))
+        sim = tout.setdefault("simulation", {})
+        sim["facteur_marche"] = choix["facteur_marche"]
+        sim["forme_echelle"] = choix["forme_echelle"]
+        sim["foule_dispersion"] = choix["foule_dispersion"]
+        sim["foule_reglee"] = {"annee": annee, "marches": n, "pire_ecart_points": choix["pire_ecart"],
+                               "dans80": choix["dans80"], "mae": choix["mae"],
+                               "appris_jusqu_au": f"{annee}-12-31"}
+        with open(taux.FICHIER, "w", encoding="utf-8") as f:
+            json.dump(tout, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+    return sortie
 
 
 # --------------------------------------------------------------------------- backtest
@@ -293,6 +513,7 @@ def mesurer(annee: str = "2026", n: int = 500, graine: int = 1, rtaux: dict | No
         mo = simulateur.modele(d, scenarios=scenarios, reglages=rsim)
         s = simulateur.simuler(mo, central=False)
         x = mesurer_un(s, v, etape4(m, notes, m.corpus.avant(int(m.corpus.jour[i]))))
+        ajouter_fidelite(x, mo, u)
         x.update(identifiant=u.identifiant, groupes=len(mo["groupes"]), societes=len(mo["societes"]))
         lignes.append(x)
         if k % 25 == 0:
@@ -334,6 +555,7 @@ def rejeux(prefixe: str = "REJEU-", exclure: str | None = "REJEU-R", ouvrir_ao=N
                 s = simulateur.simuler(mo, central=False)
                 med4 = d["resume_similaires"].get("mediane")
                 x = mesurer_un(s, v, med4)
+                ajouter_fidelite(x, mo, u)
                 x.update(ref=ref, lot=lot, identifiant=u.identifiant, groupes=len(mo["groupes"]))
                 lignes.append(x)
                 print(f"  {ref} lot {lot or '-'} : P vrai {v['p']:.3f}, médiane {s['prix_reference']['mediane']:.3f} "
@@ -453,50 +675,107 @@ def table_calibration(courbes: list[dict], pas: int = 10, points: int = 21) -> d
     return {"x": xs, "y": [round(min(v, 1.0), 5) for v in ys], "couples": int(len(c)), "marches": len(courbes)}
 
 
-def calibration_logistique(courbes: list[dict], bornes=None, pas: int = 10) -> dict:
-    """Étape C2 : chance réelle = logistique(a + b · logit(chance simulée) + g · (x − 1)), a, b, g appris par
-    tranche de nombre prévu (régression logistique sur les couples (courbe brute à x, victoire réelle à x), aux x
-    de la grille, un sur `pas`). Lisse, croissante en chance simulée (b > 0). g corrige la forme de la courbe :
-    mesuré sur 2025, une offre basse gagnait plus souvent que la simulation ne l'annonçait (g < 0). La version à
-    2 paramètres (g = 0) passait le critère REJEU mais pas (c) ni (d) sur 2026 (rapports/copilote_etape_C2.md)."""
+def perte_calibration(courbes: list[dict], table: dict, pas: int = 10) -> float:
+    """Log-perte moyenne de la calibration `table` sur ces marchés (chance annoncée contre issue réelle)."""
+    xs = simulateur.grille()
+    js = list(range(0, len(xs), pas))
+    xj = [xs[j] for j in js]
+    total, n = 0.0, 0
+    for l in courbes:
+        cal = simulateur.calibrer([l["courbe_brute"][j] for j in js], table, l.get("nombre_prevu") or 0.0, xj,
+                                  l.get("estimation"))
+        for pj, j in zip(cal, js):
+            y = float(l["gagne_grille"][j])
+            pj = min(1 - 1e-6, max(1e-6, pj))
+            total -= y * math.log(pj) + (1 - y) * math.log(1 - pj)
+            n += 1
+    return total / max(n, 1)
+
+
+def choisir_tranches(courbes: list[dict], candidats=(1, 2, 3, 4, 5), blocs: int = 5, pas: int = 10) -> tuple:
+    """Le nombre de tranches de nombre prévu de la calibration, choisi par VALIDATION CROISÉE sur 2025 seulement
+    (`blocs` blocs : on apprend sur les autres, on mesure la log-perte sur le bloc gardé). Étape D2."""
+    essais = []
+    for k in candidats:
+        pertes = []
+        for b in range(blocs):
+            appr = [l for i, l in enumerate(courbes) if i % blocs != b]
+            garde = [l for i, l in enumerate(courbes) if i % blocs == b]
+            if not appr or not garde:
+                continue
+            tab = calibration_logistique(appr, pas=pas, tranches=k)
+            pertes.append(perte_calibration(garde, {x: tab[x] for x in CLES_CALIBRATION}, pas))
+        if pertes:
+            essais.append({"tranches": k, "perte": round(float(np.mean(pertes)), 6), "blocs": len(pertes)})
+    meilleur = min(essais, key=lambda e: e["perte"])
+    return meilleur["tranches"], essais
+
+
+def calibration_logistique(courbes: list[dict], bornes=None, pas: int = 10, tranches: int | None = None) -> dict:
+    """Chance réelle = logistique(a + b · logit(chance simulée) + g · (x − 1) + h · (x − 1)² + e · T + f · (x − 1) · T),
+    apprise par tranche de nombre prévu (régression logistique sur les couples (courbe brute à x, victoire réelle
+    à x), aux x de la grille, un sur `pas`). T = log₁₀(estimation / 1 M DH).
+
+    Lisse, croissante en chance simulée (b > 0). g et h corrigent la forme de la courbe en prix ; e et f disent
+    qu'un gros marché se gagne plus souvent que la simulation ne l'annonce, surtout à prix élevé (étape D2 : sur
+    2026, à 1,02, le dernier décile d'estimation se gagnait 76 % du temps pour 54 % annoncés). Les six termes
+    battent les trois de C2 en validation croisée sur 2025 : log-perte 0,4978 contre 0,5087."""
     from sklearn.linear_model import LogisticRegression
     eps = simulateur.EPS_CHANCE
-    if bornes is None:                       # les tiers du nombre prévu, arrondis au demi
+    if bornes is None:                       # les quantiles du nombre prévu, arrondis au demi
+        nt = TIERS_CALIBRATION if tranches is None else int(tranches)
         prevus = [l.get("nombre_prevu") or 0.0 for l in courbes]
-        bornes = [round(2 * float(np.quantile(prevus, k / TIERS_CALIBRATION))) / 2 for k in range(1, TIERS_CALIBRATION)]
+        bornes = [round(2 * float(np.quantile(prevus, k / nt))) / 2 for k in range(1, nt)]
+        bornes = sorted(set(bornes))
     lim = (0.0,) + tuple(bornes) + (1e9,)
     xs = simulateur.grille()
-    a, b, gx, detail = [], [], [], []
+    a, b, gx, hx, ex, fx, detail = [], [], [], [], [], [], []
     for de, fin in zip(lim[:-1], lim[1:]):
         sous = [l for l in courbes if de <= (l.get("nombre_prevu") or 0.0) < fin]
         js = range(0, len(xs), pas)
         c = np.clip(np.array([l["courbe_brute"][j] for l in sous for j in js]), eps, 1 - eps)
         x = np.array([xs[j] - 1.0 for l in sous for j in js])
+        T = np.array([simulateur.taille_marche(l.get("estimation")) for l in sous for _ in js])
         g = np.array([float(l["gagne_grille"][j]) for l in sous for j in js])
-        Z = np.column_stack([np.log(c / (1 - c)), x])
-        lr = LogisticRegression(C=1e6, max_iter=2000).fit(Z, g)
+        Z = np.column_stack([np.log(c / (1 - c)), x, x * x, T, x * T])
+        lr = LogisticRegression(C=1e6, max_iter=3000).fit(Z, g)
+        co = [round(float(v), 5) for v in lr.coef_[0]]
         a.append(round(float(lr.intercept_[0]), 5))
-        b.append(round(max(float(lr.coef_[0][0]), 0.05), 5))
-        gx.append(round(float(lr.coef_[0][1]), 5))
+        b.append(round(max(co[0], 0.05), 5))
+        gx.append(co[1])
+        hx.append(co[2])
+        ex.append(co[3])
+        fx.append(co[4])
         detail.append({"de": de, "a": None if fin >= 1e9 else fin, "marches": len(sous), "couples": int(len(c))})
-    return {"bornes": list(bornes), "a": a, "b": b, "g": gx, "tranches": detail}
+    return {"bornes": list(bornes), "a": a, "b": b, "g": gx, "h": hx, "e": ex, "f": fx, "tranches": detail}
 
 
-def calibrer(chemin_courbes: str, facteur: float, mesure_2025: dict | None = None, ecrire: bool = True) -> dict:
+def calibrer(chemin_courbes: str, facteur: float, mesure_2025: dict | None = None, ecrire: bool = True,
+             tranches: int | None = None) -> dict:
     """Appris sur les courbes de 2025 (sans calibration) : la calibration logistique et le meilleur taux fixe de
-    chaque tranche de nombre d'offres (jamais sous le plancher), écrits dans la section « simulation »."""
+    chaque tranche de nombre d'offres (jamais sous le plancher), écrits dans la section « simulation ».
+    Étape D2 : le nombre de tranches de la calibration est choisi par validation croisée sur ces mêmes courbes
+    de 2025 (choisir_tranches), jamais sur 2026."""
     import pickle
     with open(chemin_courbes, "rb") as f:
-        courbes = pickle.load(f)["backtest"]
-    t = calibration_logistique(courbes)
+        lu = pickle.load(f)
+    courbes = lu["backtest"] if isinstance(lu, dict) else lu
+    nt, essais_tranches = choisir_tranches(courbes) if tranches is None else (tranches, [])
+    print(f"  tranches de calibration : {nt} (validation croisée sur 2025 : {essais_tranches})", flush=True)
+    t = calibration_logistique(courbes, tranches=nt)
     fixes = meilleurs_fixes(courbes)
     with open(taux.FICHIER, encoding="utf-8") as f:
         tout = json.load(f)
+    # Les réglages de la foule (étape D2, commande « foule ») sont gardés tels quels.
+    garde = {k: v for k, v in (tout.get("simulation") or {}).items()
+             if k in ("forme_echelle", "foule_dispersion", "foule_reglee")}
     tout["simulation"] = {"facteur_marche": facteur, "plancher": simulateur.PLANCHER, "alerte": simulateur.ALERTE,
-                          "calibration": {k: t[k] for k in ("bornes", "a", "b", "g")},
+                          **garde,
+                          "calibration": {k: t[k] for k in CLES_CALIBRATION},
                           "fixes_2025": fixes,
                           "appris": {"annee": "2025", "marches": len(courbes), "tranches_calibration": t["tranches"],
-                                     "appris_jusqu_au": "2025-12-31", **(mesure_2025 or {})}}
+                                     "appris_jusqu_au": "2025-12-31", "tranches_choisies": nt,
+                                     "validation_croisee": essais_tranches, **(mesure_2025 or {})}}
     if ecrire:
         with open(taux.FICHIER, "w", encoding="utf-8") as f:
             json.dump(tout, f, ensure_ascii=False, indent=2)
@@ -508,7 +787,7 @@ def calibrer(chemin_courbes: str, facteur: float, mesure_2025: dict | None = Non
 
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="python -m copilote.mesures_simulation")
-    p.add_argument("commande", choices=("ajuster", "mesurer", "rejeux", "tout", "calibrer"))
+    p.add_argument("commande", choices=("ajuster", "foule", "mesurer", "rejeux", "tout", "calibrer"))
     p.add_argument("--n", type=int)
     p.add_argument("--annee")
     p.add_argument("--scenarios", type=int, default=simulateur.SCENARIOS)
@@ -521,11 +800,22 @@ def main(argv: list[str]) -> int:
     if a.commande == "ajuster":
         print(json.dumps(ajuster(a.annee or "2025", a.n or 300), ensure_ascii=False, indent=2))
         return 0
+    if a.commande == "foule":
+        r = regler_foule(a.n or 150, a.annee or "2025", a.graine if a.graine is not None else 13)
+        config.RAPPORTS.mkdir(parents=True, exist_ok=True)
+        (config.RAPPORTS / "copilote_etape_D2_foule.json").write_text(
+            json.dumps(r, ensure_ascii=False, indent=1), encoding="utf-8")
+        print(json.dumps(r["choix"], ensure_ascii=False, indent=1))
+        return 0
     if a.commande == "calibrer":
-        print(json.dumps(calibrer(a.courbes, a.facteur or 1.0), ensure_ascii=False, indent=2))
+        print(json.dumps(calibrer(a.courbes, a.facteur if a.facteur is not None else
+                                  taux.charger_simulation()["facteur_marche"]), ensure_ascii=False, indent=2))
         return 0
     sortie = {"reglages_taux": taux.charger_reglages(), "reglages_simulation": taux.charger_simulation()}
-    rsim = None if a.facteur is None else {"facteur_marche": a.facteur, "calibration": None}
+    # --facteur : les autres réglages de simulation.json sont gardés (échelle de la forme, dispersion de la foule),
+    # seule la calibration est retirée — c'est ce qu'il faut pour apprendre la calibration sur 2025.
+    rsim = None if a.facteur is None else {**taux.charger_simulation(), "facteur_marche": a.facteur,
+                                           "calibration": None}
     if rsim:
         sortie["reglages_simulation"] = rsim
     if a.commande in ("mesurer", "tout"):

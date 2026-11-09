@@ -367,6 +367,8 @@ majBoutonTheme();
 let P = null, REF = null, JOURNAL = [], AUTEUR = '';
 const pctIn = v => v == null || v === '' ? '' : String(Math.round(v * 10000) / 100).replace('.', ',');
 const lirePct = s => { const t = String(s ?? '').trim().replace(/\s/g, '').replace(',', '.'); if (t === '') return null; const v = parseFloat(t); return isFinite(v) ? v / 100 : NaN; };
+const nbIn = v => v == null || v === '' ? '' : String(v).replace('.', ',');
+const lireNb = s => { const t = String(s ?? '').trim().replace(/\s/g, '').replace(',', '.'); if (t === '') return null; const v = parseFloat(t); return isFinite(v) ? v : NaN; };
 const quand = s => { if (!s) return ''; const d = new Date(s); return isNaN(d) ? esc(s) : d.toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' }); };
 const meta = m => m ? `<span class="origine">modifié par ${esc(m.auteur)} le ${quand(m.modifie_le)}</span>` : '<span class="origine">pas encore saisi</span>';
 const metaLigne = l => `<span class="origine">${esc(l.auteur)}, ${quand(l.modifie_le)}</span>`;
@@ -383,6 +385,7 @@ async function appeler(url, methode, corps) {
 let B = null;                                   // copie de travail du profil
 const brouillon = p => ({
   marge_min: pctIn(p.marge_min), cout_defaut: pctIn(p.cout_defaut), plan_charge_max: p.plan_charge_max == null ? '' : String(p.plan_charge_max),
+  frais_dossier: nbIn(p.frais_dossier), caution_taux_mois: pctIn(p.caution_taux_mois), caution_duree_mois: nbIn(p.caution_duree_mois),
   qualifs: p.qualifs.map(q => ({ code: q.code, classe: q.classe })), regions: p.regions.map(r => r.region), familles: p.familles.map(f => f.famille),
   couts_famille: p.couts_famille.map(c => ({ famille: c.famille, cout: pctIn(c.cout) })),
 });
@@ -402,6 +405,16 @@ function blocScalaires() {
       <label>Plan de charge (AO en cours, au maximum)<input class="champ" inputmode="numeric" data-f="plan_charge_max" value="${esc(B.plan_charge_max)}" placeholder="vide = pas de limite"></label>
     </div>
     <p class="doux petit">${meta(P.meta.marge_min)} · ${meta(P.meta.cout_defaut)} · ${meta(P.meta.plan_charge_max)}</p>
+    <h3>Frais fixes d’une soumission</h3>
+    <p class="intro">Ce qu’un dossier coûte même perdu. Ils sont retirés du gain espéré de chaque AO : un petit marché dont
+      le gain espéré ne les couvre pas n’est plus un GO. Le coût d’immobilisation de la caution provisoire est compté
+      sur la caution annoncée par l’AO (à défaut, 1,5 % de l’estimation).</p>
+    <div class="grille-champs">
+      <label>Préparation du dossier (DH)<input class="champ" inputmode="decimal" data-f="frais_dossier" value="${esc(B.frais_dossier)}" placeholder="ex. 10000"></label>
+      <label>Coût de la caution (% par mois)<input class="champ" inputmode="decimal" data-f="caution_taux_mois" value="${esc(B.caution_taux_mois)}" placeholder="ex. 1"></label>
+      <label>Durée d’immobilisation (mois)<input class="champ" inputmode="decimal" data-f="caution_duree_mois" value="${esc(B.caution_duree_mois)}" placeholder="ex. 6"></label>
+    </div>
+    <p class="doux petit">${meta(P.meta.frais_dossier)} · ${meta(P.meta.caution_taux_mois)} · ${meta(P.meta.caution_duree_mois)}</p>
   </section>`;
 }
 function blocQualifs() {
@@ -510,7 +523,8 @@ document.addEventListener('input', e => {
   if (t.dataset.pq !== undefined) { EDIT.qualifs[+t.dataset.pq][t.dataset.f] = t.value; return; }
   if (t.dataset.q !== undefined) B.qualifs[+t.dataset.q][t.dataset.f] = t.value;
   else if (t.dataset.c !== undefined) B.couts_famille[+t.dataset.c][t.dataset.f] = t.value;
-  else if (t.dataset.f && ['marge_min', 'cout_defaut', 'plan_charge_max'].includes(t.dataset.f)) B[t.dataset.f] = t.value;
+  else if (t.dataset.f && ['marge_min', 'cout_defaut', 'plan_charge_max', 'frais_dossier', 'caution_taux_mois',
+    'caution_duree_mois'].includes(t.dataset.f)) B[t.dataset.f] = t.value;
   else return;
   majBoutons();
 });
@@ -529,10 +543,14 @@ document.addEventListener('change', e => {
 function chargerProfil(r) { P = r.profil; if (r.journal) JOURNAL = r.journal; B = brouillon(P); }
 function versEntree() {
   const num = (s, nom) => { const v = lirePct(s); if (Number.isNaN(v)) throw new Error(`${nom} : nombre attendu`); return v; };
+  const brut = (s, nom) => { const v = lireNb(s); if (Number.isNaN(v)) throw new Error(`${nom} : nombre attendu`); return v; };
   const plan = String(B.plan_charge_max).trim();
   return {
     marge_min: num(B.marge_min, 'Marge minimale'), cout_defaut: num(B.cout_defaut, 'Coût par défaut'),
     plan_charge_max: plan === '' ? null : parseInt(plan, 10),
+    frais_dossier: brut(B.frais_dossier, 'Préparation du dossier'),
+    caution_taux_mois: num(B.caution_taux_mois, 'Coût de la caution'),
+    caution_duree_mois: brut(B.caution_duree_mois, 'Durée d’immobilisation'),
     qualifs: B.qualifs.filter(q => q.code.trim()).map(q => ({ code: q.code.trim(), classe: q.classe })),
     regions: B.regions, familles: B.familles,
     couts_famille: B.couts_famille.filter(c => c.famille).map(c => ({ famille: c.famille, cout: num(c.cout, 'Coût de famille') })),

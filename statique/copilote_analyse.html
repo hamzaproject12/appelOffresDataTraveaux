@@ -687,6 +687,12 @@ function explicationTaux(c) {
     Rapprochée du segment (${esc(seg.niveau)}, ${nb(seg.offres)} offres, moyenne ${t3(seg.moyenne)}) avec un poids
     ${nf1.format(r.k_moyenne)} / (n<sub>eff</sub> + ${nf1.format(r.k_moyenne)}) : <b>${t3(t.mu)}</b>.
     Dispersion ${t3(t.sigma)} → fourchette 10–90 % ${t3(t.q10)} à ${t3(t.q90)}.</p>
+    ${t.foule ? `<p><b>Offre posée sur l’estimation</b> (entre ${t3(seg.foule.bas)} et ${t3(seg.foule.haut)}, le cas d’un tiers des offres de la base) :
+      ${t.foule.p_brut == null ? 'aucune offre passée lisible' : `${pct(t.foule.p_brut)} de ses offres passées`} ;
+      segment : ${pct(seg.foule.p)} ; retenu pour la simulation : <b>${pct(t.foule.p)}</b>
+      (rapprochement de poids ${nf1.format(r.k_foule)} / (n<sub>eff</sub> + ${nf1.format(r.k_foule)})).
+      Les ${t.hors_foule.n} autres offres donnent le taux ${t3(t.hors_foule.mu)} (dispersion ${t3(t.hors_foule.sigma)}) :
+      c’est celui-là que la simulation décale avec l’effet de marché, une offre posée sur l’estimation ne bougeant pas.</p>` : ''}
     <p class="doux petit">Poids d’une offre : similarité<sup>${r.gamma}</sup> × 0,5<sup>âge / ${r.demi_vie} j</sup> × (1 + ${r.bonus_acheteur} si chez le même acheteur).
       Réglages appris sur 2025 (copilote/simulation.json).</p>
     ${groupe}
@@ -1073,7 +1079,8 @@ function etatDecision() {
   const groupement = p && p.type === 'groupement' ? [p] : [];
   const elig = Decision.verifier(exig, quals, groupement);
   const apports = Decision.apports(exig, quals, profil.partenaires);
-  const ev = Decision.evaluer(SIM.grille, SIM.chance, E, cout, margeMin, reg, SIM.nombre_prevu);
+  const frais = (DEC.frais && DEC.frais.total) || 0;
+  const ev = Decision.evaluer(SIM.grille, SIM.chance, E, cout, margeMin, reg, SIM.nombre_prevu, frais);
   const signaux = signauxPage();
   const dec = Decision.decider(ev, elig, signaux, reg);
   return { E, coutBase, origineCout, margeMin, margeOrigine: profil.marge_min, p, cout, exig, elig, apports, ev, signaux, dec, quals };
@@ -1182,10 +1189,21 @@ function blocRecommandation(e) {
   return `<div class="reco">
     ${r ? `<p class="compte__phrase">Prix recommandé : <b>${t3(r.x)}</b> de l’estimation (<b>${dh(r.x * E)}</b>)${ev.zone ? `, zone <b>${t3(ev.zone.de)} à ${t3(ev.zone.a)}</b> (${dh(ev.zone.de * E)} à ${dh(ev.zone.a * E)})` : ''}.<br>
       Chance <b>${pct(r.chance, 1)}</b> · marge <b>${dhSigne(r.marge_dh)}</b> (${ecartPct(r.marge_pct)} du coût) · gain espéré <b>${dhSigne(r.gain_dh)}</b>.</p>`
-      : `<p class="compte__phrase"><b>Aucun prix recommandé</b> : ${ev.vide ? 'la plage est vide' : 'le gain espéré reste nul ou négatif sur toute la plage'}.</p>`}
+      : `<p class="compte__phrase"><b>Aucun prix recommandé</b> : ${ev.vide ? 'la plage est vide' : `le gain espéré reste nul ou négatif sur toute la plage${ev.frais_dh ? ', frais fixes déduits' : ''}`}.</p>`}
     <p class="doux petit">Plage cherchée : ${t3(ev.xmin)} à ${t3(ev.xmax)} (max(${t3(DEC.reglages.plage.plancher)} ; coût × (1 + ${pct(e.margeMin, 1)} de marge minimale)) jusqu’à ${t3(DEC.reglages.plage.plafond)}).</p>
     <p class="doux petit">Pour comparaison — point de meilleure chance (l’objectif de l’étape ⑤) : <b>${t3(bc.x)}</b> (${dh(bc.x * E)}), chance ${pct(bc.chance, 1)}, marge ${dhSigne(bc.marge_dh)}, gain espéré ${dhSigne(bc.gain_dh)}${bc.sous_marge ? ' — <span class="avertissement-texte">sous la marge minimale</span>' : ''}.</p>
-    <p class="doux petit">Coût : ${dh(e.cout)} — ${coutTxt}${repli}${e.p ? `, avec ${esc(e.p.nom)} (${esc(effetTexte(e.p))})` : ''}.</p></div>`;
+    <p class="doux petit">Coût : ${dh(e.cout)} — ${coutTxt}${repli}${e.p ? `, avec ${esc(e.p.nom)} (${esc(effetTexte(e.p))})` : ''}.</p>
+    ${fraisTexte()}</div>`;
+}
+// Les frais fixes de la soumission (étape D2) : ils sont retirés de chaque gain espéré.
+function fraisTexte() {
+  const f = DEC.frais;
+  if (!f) return '';
+  if (!f.total) return `<p class="doux petit">Aucun frais fixe de soumission n’est saisi (<a href="/copilote/entreprise">les renseigner</a>) : le gain espéré est brut.</p>`;
+  return `<p class="doux petit">Frais fixes de la soumission retirés du gain espéré : <b>${dh(f.total)}</b>
+    = préparation du dossier ${dh(f.dossier)} + immobilisation de la caution ${dh(f.immobilisation)}
+    (caution ${dh(f.caution)}${f.caution_estimee ? ` — non annoncée, supposée à ${pct(f.caution_part_defaut, 1)} de l’estimation` : ' annoncée'},
+    ${pct(f.taux_mois, 2)} par mois × ${nf1.format(f.duree_mois)} mois).</p>`;
 }
 function effetTexte(p) {
   if (!p.effet_cout) return 'aucun effet sur le coût';

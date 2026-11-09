@@ -233,11 +233,34 @@ def mesurer(calc: sqlite3.Connection, coefs: dict[str, dict] | None = None) -> d
 
 
 def mesurer_simulation(calc: sqlite3.Connection) -> dict:
-    """Étape C sur les REJEU-R : prix de référence, calibration, zone recommandée contre taux fixes."""
+    """Étape C sur les REJEU-R : prix de référence, calibration, fidélité de la distribution (D2), zone recommandée
+    contre taux fixes ; et l'étape D2 : la règle « GO + prix recommandé » contre « toujours 0,95 » et contre la
+    règle simple de 2025, frais fixes déduits."""
     from . import mesures_simulation
     r = mesures_simulation.rejeux(prefixe=PREFIXE, exclure=None, ouvrir_ao=ao_en_memoire(calc))
-    r.pop("_lignes", None)
+    r["decision"] = mesurer_decision_d2(r.pop("_lignes", []))
     return r
+
+
+def mesurer_decision_d2(lignes: list[dict]) -> dict:
+    """Étape D2 sur les REJEU-R : aux trois coûts fictifs, le gain de la règle, de « toujours 0,95 » et de la ligne
+    « règle simple apprise sur 2025 », frais fixes de soumission déduits de chaque dossier déposé."""
+    from . import decision, mesures_decision as md
+    gardees = [l for l in lignes if l.get("courbe") and l.get("gagne_grille") and l.get("estimation")]
+    reg = decision.charger_reglages()
+    sortie = {"marches": len(gardees), "frais_dh": md.FRAIS_BACKTEST, "marge_min": md.MARGE_MIN, "couts": {}}
+    for c in md.COUTS:
+        if not gardees:
+            continue
+        evs = md.evaluations(gardees, c, reg, md.FRAIS_BACKTEST)
+        regle = md.jouer_evaluations(evs, c, reg)
+        a95 = md.toujours(gardees, 0.95, c, md.FRAIS_BACKTEST)
+        fixe = md.jouer_ligne_fixe(evs, c, reg, md.FRAIS_BACKTEST)
+        sortie["couts"][f"{c:.2f}"] = {
+            "regle_go": regle, "toujours_0_95": a95, "regle_simple_2025": fixe,
+            "bat_0_95": bool(regle["gain_dh"] >= a95["gain_dh"]),
+            "au_moins_aussi_bonne_que_la_regle_simple": bool(regle["gain_dh"] >= fixe["gain_dh"])}
+    return sortie
 
 
 def _rapport_simulation(sim: dict) -> list[str]:
@@ -271,6 +294,16 @@ def _rapport_simulation(sim: dict) -> list[str]:
         e = f"{b['ecart_points']:+.1f} pt".replace(".", ",")
         lignes.append(f"| {round(100 * b['de'])}–{round(100 * b['a'])} % | {b['n']} | {f(b['annoncee'])} | "
                       f"{f(b['reelle'])} | {e} |")
+    fid = r.get("fidelite") or []
+    if fid:
+        lignes += ["", "Fidélité de la distribution des offres simulées (étape D2, ±2 points par tranche) :", "",
+                   "| tranche de taux | offres simulées | offres réelles | écart |", "|---|---:|---:|---:|"]
+        for b2 in fid:
+            lignes.append(f"| {b2['tranche']} | {f(b2['part_simulee'])} | {f(b2['part_reelle'])} | "
+                          f"{b2['ecart_points']:+.2f} pt |".replace(".", ",").replace(",00 pt", ",00 pt"))
+        lignes.append("")
+        lignes.append(f"Pire écart : **{max(abs(b2['ecart_points']) for b2 in fid):.2f} point** "
+                      f"(seuil 2 points).".replace(".", ","))
     lignes += ["", "Zone recommandée contre les taux fixes (jamais sous le plancher) :", "",
                "| offres | n | zone | taux fixe choisi sur 2025 | ses victoires | 0,95 fixe | après coup (information) |",
                "|---|---:|---:|---:|---:|---:|---:|"]
@@ -278,6 +311,25 @@ def _rapport_simulation(sim: dict) -> list[str]:
         if v.get("n"):
             lignes.append(f"| {k} | {v['n']} | {f(v['zone'])} | {t(v.get('fixe_2025'))} | {f(v.get('victoires_fixe_2025'))} | "
                           f"{f(v.get('fixe_095'))} | {f(v.get('victoires_apres_coup'))} à {t(v.get('apres_coup'))} |")
+    return lignes
+
+
+def _rapport_decision(dec: dict) -> list[str]:
+    """Étape D2 sur les REJEU-R : gain de la règle contre « toujours 0,95 » et contre la règle simple de 2025."""
+    if not dec or not dec.get("couts"):
+        return []
+    mdh = lambda v: ("—" if v is None else f"{v / 1e6:.2f} M DH".replace(".", ","))   # noqa: E731
+    ok = lambda b: "OK" if b else "KO"                                                # noqa: E731
+    lignes = ["", "## Étape D2 — décision et prix recommandé", "",
+              f"{dec['marches']} marchés ou lots attribués, marge minimale {100 * dec['marge_min']:.0f} %, "
+              f"frais fixes {dec['frais_dh']:.0f} DH par dossier.".replace(".", ","), "",
+              "| coût | règle GO + prix recommandé | toujours 0,95 | règle simple de 2025 | bat 0,95 | ≥ règle simple |",
+              "|---|---:|---:|---:|---|---|"]
+    for cle, v in dec["couts"].items():
+        r, a95, rs = v["regle_go"], v["toujours_0_95"], v["regle_simple_2025"]
+        lignes.append(f"| {cle.replace('.', ',')} | {mdh(r['gain_dh'])} / {r['joues']} joués / "
+                      f"{_fmt(r['taux_victoire'], 'pct')} | {mdh(a95['gain_dh'])} | {mdh(rs['gain_dh'])} | "
+                      f"{ok(v['bat_0_95'])} | {ok(v['au_moins_aussi_bonne_que_la_regle_simple'])} |")
     return lignes
 
 
@@ -307,6 +359,7 @@ def rapport_md(res: dict, infos: dict) -> str:
         lignes += ["", "Erreurs :"] + [f"- {e}" for e in res["erreurs"]]
     if res.get("simulation"):
         lignes += _rapport_simulation(res["simulation"])
+        lignes += _rapport_decision(res["simulation"].get("decision") or {})
         if res["simulation"].get("erreurs"):
             lignes += ["", "Erreurs (simulation) :"] + [f"- {e}" for e in res["simulation"]["erreurs"]]
     return "\n".join(lignes) + "\n"
