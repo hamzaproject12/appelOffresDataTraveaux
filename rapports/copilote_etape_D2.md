@@ -1,8 +1,10 @@
 # Copilote — étape D2 : corriger la cause du critère KO de D
 
-**Statut : deux critères FEU VERT sur quatre sont KO. Je me suis arrêté AVANT la fusion dans `main`, comme
-convenu.** Le travail est commité sur la branche `copilote`. Ce rapport dit ce qui est corrigé, ce qui reste
-KO, de combien, et ce que je propose.
+**Statut : D2 est acceptée et fusionnée dans `main` (décision de Hamza, 19/11/2026), avec deux critères FEU
+VERT sur quatre KO et assumés** : la règle ne bat la règle fixe de 2025 qu'à un coût sur trois, mais les
+écarts des deux autres ne sont pas significatifs (§ 6) ; la calibration passe 8 tranches sur 10, et l'une des
+deux manquées ne compte que 2 points de mesure (§ 4). Ce qui reste est l'étape D3 (§ 8). Ce rapport dit ce qui
+est corrigé, ce qui reste KO, et de combien.
 
 Tests : `python -m unittest discover -s tests -t .` → **448 OK** (19 nouveaux : foule, fidélité, calibration par taille, frais fixes). `python tester_ao_ouverts.py`
 → tous les contrôles passent. `serveur.py` n'est pas modifié.

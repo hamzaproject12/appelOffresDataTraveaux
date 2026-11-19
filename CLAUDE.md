@@ -131,12 +131,17 @@ de donner un avis.
 - [x] D Notre entreprise et décision (04/11/2026) : livrée avec le critère du taux fixe KO (la règle bat « toujours 0,95 »
   aux 3 coûts mais pas le meilleur taux fixe de 2025) ; écart accepté par Hamza, amélioration prévue en D2 ; ligne
   « Règle simple apprise sur 2025 » dans le tableau de choix pour comparer ; rapport rapports/copilote_etape_D.md
-- [~] D2 Corriger la cause du critère KO de D — **sur la branche `copilote`, PAS fusionnée** (09/11/2026) :
-  deux critères FEU VERT sur quatre restent KO (règle simple : 1 coût sur 3, écart non significatif à 0,85 et 0,90 ;
-  calibration : 8 tranches sur 10). Corrigé en revanche : fidélité de la distribution 14–18 → 2,05 points, biais de
-  la chance sur les gros marchés à 1,02 −22 → −5 points, gain contre « toujours 0,95 » +30/+34/+87 %. Recul sur deux
-  critères de C2 (intervalle 80 % du prix de référence 0,784 → 0,656 ; erreur 0,0256 → 0,0268). Décision attendue de
-  Hamza : rapports/copilote_etape_D2.md § 8. Ce qui a été fait : la « foule » des offres à l'estimation
+- [x] D2 Corriger la cause du critère KO de D (validée le 19/11/2026, **deux KO acceptés**) :
+  **Décision de Hamza (19/11/2026)** : D2 acceptée telle quelle et fusionnée dans `main`, les deux critères KO étant
+  jugés non concluants — (1) la règle ne bat la règle fixe de 2025 qu'à 1 coût sur 3, mais les écarts des deux autres
+  ne sont pas significatifs (−44 M et −60 M, bootstrap [−188 ; +47] et [−193 ; +48], P = 0,34 et 0,22 ; 76 % des
+  dirhams sont portés par 10 % des marchés) ; (2) la calibration passe 8 tranches sur 10, et l'une des deux manquées
+  ne compte que 2 points de mesure. Ce qui reste à corriger est l'étape D3.
+  Corrigé par D2 : fidélité de la distribution 14–18 → 2,05 points, biais de la chance sur les gros marchés à 1,02
+  −22 → −5 points, gain contre « toujours 0,95 » +30/+34/+87 % aux trois coûts, calibration 7 tranches sur 9 → 8 sur 10.
+  Recul assumé sur deux critères de C2 (intervalle 80 % du prix de référence 0,784 → 0,656 ; erreur sur ce prix
+  0,0256 → 0,0268, étape 4 : 0,0263) : il touche la fourchette affichée en ⑤, pas le classement des prix.
+  Rapport : rapports/copilote_etape_D2.md (§ 7 FEU VERT, § 8 suites). Ce qui a été fait : la « foule » des offres à l'estimation
   (33,7 % des offres entre 0,995 et 1,005, gagnants sous-représentés entre 1,0005 et 1,005) est modélisée par société
   (probabilité d'offrir dans la foule, rapprochée du segment ; une offre de foule n'est pas décalée par l'effet de
   marché) ; chance recalibrée sur 1 000 marchés de 2025, nombre de tranches par validation croisée sur 2025 ;
@@ -148,5 +153,10 @@ de donner un avis.
   Réglages appris sur 2025 : bande de la foule 0,98–1,04 (120 classes), facteur de marché 1,0 (était 1,8), aléa de la
   part de foule 1,0, lissage du gain ±0,03, calibration à six termes (prix, prix², taille du marché), une seule tranche
   (validation croisée). Frais fixes de soumission dans le profil de l'entreprise, gain espéré NET, seuil GO en DH.
+- [ ] D3 Corriger ce que D2 a laissé KO ou fait reculer, sans perdre ses gains (rapports/copilote_etape_D2.md § 8) :
+  largeur de l'intervalle du prix de référence (incertitude sur le niveau, l'estimation publiée étant elle-même
+  approximative) ; tranche 1,02–1,05 de la fidélité (+2,05 points, bande de foule 0,97–1,05 à réessayer) ;
+  calibration des tranches de chance hautes ; critère de comparaison à la règle fixe (gain moyen par marché plutôt
+  que dirhams totaux, où une cinquantaine de marchés décident de tout). Tout se règle sur 2025, se mesure sur 2026.
 - [ ] Finitions et déploiement (remettre COPILOTE_CODE_EXIGE et COPILOTE_PRIVE, page d'analyse à 390 px, journal)
 (Cocher ici à la fin de chaque étape validée.)
