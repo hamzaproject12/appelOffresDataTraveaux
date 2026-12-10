@@ -43,7 +43,7 @@ from contextlib import closing
 
 import numpy as np
 
-from . import analyse, bases, config, mesures_probables as mp, probables, reglages, rejeu, simulateur, taux
+from . import accompagnement, analyse, bases, config, mesures_probables as mp, probables, reglages, rejeu, simulateur, taux
 from .donnees import CLE_FICTIVE, TRANCHES, rejouer_attribution, tranche_de
 
 SORTIE = config.RAPPORTS / "copilote_etape_C2_mesures.json"
@@ -81,8 +81,11 @@ def etape4(m, notes, k: int) -> float:
     return float(np.median(ref_k))
 
 
-def dossier_leger(mem, ctx, comp, m, r0, coefs, ref: str, lot, estimation, rtaux=None) -> dict:
-    """Ce dont simulateur.modele a besoin, sans passer par l'API (mêmes fonctions que analyse.analyser)."""
+def dossier_leger(mem, ctx, comp, m, r0, coefs, ref: str, lot, estimation, rtaux=None,
+                  limite: str | None = None, extremes: bool = True) -> dict:
+    """Ce dont simulateur.modele a besoin, sans passer par l'API (mêmes fonctions que analyse.analyser).
+
+    `extremes` : étape E (sociétés à offres extrêmes). False pour mesurer l'avant / après."""
     a = probables.analyser(mem, ctx, coefs)
     tx = taux.calculer(mem, ctx, a["candidats"], a["groupes"], moteur=m, composantes=comp, poids=r0["poids"],
                        reglages=rtaux)
@@ -97,7 +100,9 @@ def dossier_leger(mem, ctx, comp, m, r0, coefs, ref: str, lot, estimation, rtaux
                             "decalage_base": round(float(conc["decalage_base"]), 4),
                             "dispersion_base": round(float(conc["dispersion_base"]), 4),
                             "recalage": conc.get("recalage")},
-            "taux": analyse.rendre_taux(tx)}
+            "taux": analyse.rendre_taux(tx),
+            "extremes": (accompagnement.calculer(mem, ctx, a["candidats"], limite,
+                                                 [s.unite for s in ctx.similaires]) if extremes else None)}
 
 
 def verite_unite(u) -> dict | None:
@@ -493,7 +498,7 @@ def regler_foule(n: int = 150, annee: str = "2025", graine: int = 13, scenarios:
 
 def mesurer(annee: str = "2026", n: int = 500, graine: int = 1, rtaux: dict | None = None,
             coefs: dict | None = None, scenarios: int = simulateur.SCENARIOS, rsim: dict | None = None,
-            hors_echantillon: bool = False) -> dict:
+            hors_echantillon: bool = False, extremes: bool = True) -> dict:
     """`hors_echantillon` (2025, étape C2) : marchés pris hors des échantillons d'ajustement de A2 et du recalage
     du nombre (mesures_probables.indices_simulation)."""
     r0 = reglages.charger()
@@ -509,7 +514,8 @@ def mesurer(annee: str = "2026", n: int = 500, graine: int = 1, rtaux: dict | No
         if v is None:
             continue
         ctx, comp, notes = _contexte(m, mem, i, r0)
-        d = dossier_leger(mem, ctx, comp, m, r0, coefs, u.ref, u.lot, u.estimation, rtaux)
+        d = dossier_leger(mem, ctx, comp, m, r0, coefs, u.ref, u.lot, u.estimation, rtaux,
+                          limite=u.date, extremes=extremes)
         mo = simulateur.modele(d, scenarios=scenarios, reglages=rsim)
         s = simulateur.simuler(mo, central=False)
         x = mesurer_un(s, v, etape4(m, notes, m.corpus.avant(int(m.corpus.jour[i]))))
@@ -788,6 +794,8 @@ def calibrer(chemin_courbes: str, facteur: float, mesure_2025: dict | None = Non
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="python -m copilote.mesures_simulation")
     p.add_argument("commande", choices=("ajuster", "foule", "mesurer", "rejeux", "tout", "calibrer"))
+    p.add_argument("--sans-extremes", action="store_true",
+                   help="etape E eteinte : mesure l'avant / apres des societes a offres extremes")
     p.add_argument("--n", type=int)
     p.add_argument("--annee")
     p.add_argument("--scenarios", type=int, default=simulateur.SCENARIOS)
@@ -822,7 +830,7 @@ def main(argv: list[str]) -> int:
         a2025 = (a.annee or "2026") != "2026"
         graine = a.graine if a.graine is not None else (13 if a2025 else 1)
         sortie["backtest"] = mesurer(a.annee or "2026", a.n or 500, graine, scenarios=a.scenarios, rsim=rsim,
-                                     hors_echantillon=a2025)
+                                     hors_echantillon=a2025, extremes=not a.sans_extremes)
         if a.courbes:
             garder_courbes(a.courbes, backtest=sortie["backtest"]["_lignes"])
         print("backtest", json.dumps(sortie["backtest"]["resume"], ensure_ascii=False, default=str))

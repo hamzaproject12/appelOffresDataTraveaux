@@ -693,6 +693,7 @@ function explicationTaux(c) {
       (rapprochement de poids ${nf1.format(r.k_foule)} / (n<sub>eff</sub> + ${nf1.format(r.k_foule)})).
       Les ${t.hors_foule.n} autres offres donnent le taux ${t3(t.hors_foule.mu)} (dispersion ${t3(t.hors_foule.sigma)}) :
       c’est celui-là que la simulation décale avec l’effet de marché, une offre posée sur l’estimation ne bougeant pas.</p>` : ''}
+    ${blocExtremes(c.cle)}
     <p class="doux petit">Poids d’une offre : similarité<sup>${r.gamma}</sup> × 0,5<sup>âge / ${r.demi_vie} j</sup> × (1 + ${r.bonus_acheteur} si chez le même acheteur).
       Réglages appris sur 2025 (copilote/simulation.json).</p>
     ${groupe}
@@ -700,6 +701,56 @@ function explicationTaux(c) {
       <th class="num">Similarité</th><th class="num">Âge</th><th>Chez l’acheteur</th><th>Gagné</th><th class="num">Offres</th></tr></thead>
       <tbody>${lignes}</tbody></table></div>
       ${t.n > sh.length ? `<p class="doux petit">Les ${sh.length} offres les plus lourdes sur ${t.n}.</p>` : ''}` : ''}`;
+}
+
+// Résumé de l'étape E au niveau de l'AO : combien d'offres extrêmes sont attendues, et de combien
+// elles déplacent le prix de référence. Le déplacement est calculé ici, sur les taux prévus affichés.
+function resumeExtremes() {
+  const E = D.extremes;
+  if (!E) return '';
+  const g = E.reglages, a = E.attendu, rf = E.reference;
+  const normaux = D.probables.candidats
+    .filter(c => !retiree(c))
+    .map(c => ({ p: Number(c.p) || 0, mu: muDe(c) }))
+    .filter(o => o.mu > g.bas && o.mu < g.haut);
+  const poids = normaux.reduce((s, o) => s + o.p, 0);
+  let dep = null;
+  if (poids > 0) {
+    const moy = normaux.reduce((s, o) => s + o.p * o.mu, 0) / poids;
+    const pSans = (moy + 1) / 2;
+    const tot = poids + a.hautes + a.basses;
+    const pAvec = ((moy * poids + a.hautes * rf.niveau_haut + a.basses * rf.niveau_bas) / tot + 1) / 2;
+    dep = 100 * (pAvec - pSans);
+  }
+  return `<p class="petit"><b>Offres extrêmes attendues sur cet AO : ${nf1.format(a.hautes)} haute${a.hautes >= 2 ? 's' : ''}
+    (au-dessus de ${t3(g.haut)}) et ${nf1.format(a.basses)} basse${a.basses >= 2 ? 's' : ''} (en dessous de ${t3(g.bas)}).</b>
+    ${dep === null ? '' : `Elles déplacent le prix de référence de <b>${points(dep / 100)}</b>.`}
+    Niveau de référence des marchés similaires des 12 derniers mois : ${pct(rf.p_haut)} d’offres hautes,
+    ${pct(rf.p_bas)} de basses${rf.n_similaires ? ` (${nb(rf.n_similaires)} offres similaires, poids ${nf1.format(rf.poids_similaires)})` : ''}.
+    <span class="doux">Une offre à ${t3(rf.niveau_haut)} ou à ${t3(rf.niveau_bas)} ne cherche pas à gagner, mais elle entre
+    dans la moyenne : la fenêtre gagnante fait 0,1 à 0,3 point, chaque offre extrême en déplace environ 1,3.</span></p>`;
+}
+
+// Étape E : les offres extrêmes d'une société (haute à ~1,19, basse à ~0,805). Faits statistiques de
+// niveau d'offre, vocabulaire neutre : ces offres ne cherchent pas à gagner, elles déplacent le prix de référence.
+function blocExtremes(cle) {
+  const E = D.extremes;
+  if (!E) return '';
+  const p = E.societes[cle];
+  if (!p) return '';
+  const g = E.reglages, rf = E.reference;
+  if (!p.p_haut && !p.p_bas) return '';
+  const obs = p.n
+    ? `${p.n} offre${p.n > 1 ? 's' : ''} sur ses 12 derniers mois : ${p.n_haut} haute${p.n_haut > 1 ? 's' : ''}
+       (${pct(p.p_haut_brut)}), ${p.n_bas} basse${p.n_bas > 1 ? 's' : ''} (${pct(p.p_bas_brut)})`
+    : 'aucune offre sur les 12 derniers mois';
+  return `<p><b>Offres extrêmes</b> — ${esc(p.etiquette)}. ${obs} ;
+    niveau de référence des marchés similaires : ${pct(rf.p_haut)} de hautes, ${pct(rf.p_bas)} de basses ;
+    retenu pour la simulation : <b>${pct(p.p_haut)}</b> de déposer au-dessus de ${t3(g.haut)}
+    (niveau ${t3(p.niveau_haut)}) et <b>${pct(p.p_bas)}</b> en dessous de ${t3(g.bas)} (niveau ${t3(p.niveau_bas)}),
+    rapprochement de poids ${nf1.format(p.poids_propre)}.
+    <span class="doux">Une offre à ${t3(p.niveau_haut)} ne gagne pas quand les autres sont à 1,01, mais elle entre dans
+    la moyenne : c'est elle qui déplace le prix de référence.</span></p>`;
 }
 
 function ligneTaux(c) {
@@ -738,6 +789,7 @@ function blocTaux() {
       (${[2, 5, 10, 20].map(n => `${n} sociétés ${points((em.constante || 0) + (em.pente || 0) * Math.log(n))}`).join(', ')}, par rapport à l’habitude de chaque société).
       Concurrents non identifiés : taux tirés dans les ${nb(seg.offres)} offres du segment
       « ${esc(seg.niveau)} » (moyenne ${t3(seg.moyenne)}, σ ${t3(seg.sigma)}).</p>
+    ${resumeExtremes()}
     <div class="defile"><table class="tableau">${enteteTaux}<tbody>${principales.map(ligneTaux).join('')}</tbody></table></div>
     ${autres.length ? `<details class="plie" style="margin-top:12px"><summary>Autres sociétés possibles (${autres.length})</summary>
       <div class="defile"><table class="tableau">${enteteTaux}<tbody>${autres.map(ligneTaux).join('')}</tbody></table></div></details>` : ''}

@@ -2,6 +2,9 @@
 
 Ce fichier est relu à chaque session. Il donne le contexte et les règles du chantier « copilote ».
 Le brief historique du site reste BRIEF_TRAVAUX.md (chantiers 1 à 6) ; le copilote est le chantier 7.
+**À lire aussi en début de session : COPILOTE_HISTORIQUE.md** (dossier complet : règles du jeu, décisions, résultats chiffrés
+de chaque étape, prompts des étapes suivantes, méthode d'examen d'une analyse). En cas de contradiction (par ex. D2 y est
+encore « non fusionnée »), l'« Avancement » ci-dessous fait foi.
 
 ## Objectif
 Depuis la page /ao-ouverts, un bouton « Analyser » ouvre une page qui déroule tout le processus
@@ -158,5 +161,19 @@ de donner un avis.
   approximative) ; tranche 1,02–1,05 de la fidélité (+2,05 points, bande de foule 0,97–1,05 à réessayer) ;
   calibration des tranches de chance hautes ; critère de comparaison à la règle fixe (gain moyen par marché plutôt
   que dirhams totaux, où une cinquantaine de marchés décident de tout). Tout se règle sur 2025, se mesure sur 2026.
+- [x] E Sociétés à offres extrêmes (10/12/2026) : les offres posées à ~1,19 ou ~0,805 ne cherchent pas à gagner, elles
+  déplacent le prix de référence. Mesuré : 14,45 % des offres sont hautes (> 1,10, niveau médian 1,1772), 2,62 % basses
+  (< 0,90, médiane 0,8050, dont 44 % entre 0,8000 et 0,8051 — juste au-dessus du seuil légal) ; 57,9 % des marchés en
+  contiennent au moins une. Le comportement se reproduit d'une année sur l'autre (corrélation 0,560, AUC 0,759) et une
+  fenêtre de **12 mois** prédit aussi bien que tout l'historique, mieux que 6 mois. Modélisé par société (probabilité
+  d'offre haute, d'offre basse, et niveau de chacune), rapprochée du niveau des marchés similaires des 12 derniers mois,
+  lui-même rapproché de toute la fenêtre (poids n / (n + 300) offres). Gains : erreur sur le prix de référence
+  0,0262 → 0,0234, vrai P dans l'intervalle 80 % 0,68 → 0,76 (critère repassé OK), fidélité par marché 16,57 → 4,65 pt,
+  écart du point recommandé à l'optimum après coup −5,2 → −0,9 pt. **Trois critères KO** : fidélité par marché encore
+  au-dessus de ±2 (4,65), fidélité cumulée 7,58 (cause : le simulateur sous-produit les soumissionnaires des gros
+  marchés, 9,0 contre 18,1 réels), et « bat le taux fixe de 2025 » 1/4 au lieu de 3/4 (dominé par les marchés à 1–2
+  concurrents où offrir au plancher gagne 95 % du temps). Rapport : rapports/copilote_etape_E.md (§ 7 FEU VERT, § 8 suites).
+  Mesures : `python -m copilote.mesures_accompagnement {decrire|stabilite|fenetre}` et
+  `python -m copilote.mesures_simulation mesurer --n 200 [--sans-extremes]`.
 - [ ] Finitions et déploiement (remettre COPILOTE_CODE_EXIGE et COPILOTE_PRIVE, page d'analyse à 390 px, journal)
 (Cocher ici à la fin de chaque étape validée.)

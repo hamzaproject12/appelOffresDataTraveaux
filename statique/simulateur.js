@@ -52,6 +52,18 @@
     while (k < n - 1 && u >= cumul[k]) k++;
     return fo.bas + (k + 0.5) * (fo.haut - fo.bas) / n;
   }
+  // Étape E : une offre extrême (haute à ~1,19, basse à ~0,805), ou null si la société n'en dépose pas,
+  // et alors AUCUN tirage n'est consommé (voir tirer_extreme de simulateur.py : même rang, même hasard).
+  var PLANCHER_EXTREME = 0.80;   // décret 2-22-431 : sous 0,80 l'offre est écartée d'office
+  function tirerExtreme(g, ac) {
+    if (!ac) return null;
+    var ph = ac.p_haut || 0.0, pb = ac.p_bas || 0.0;
+    if (ph + pb <= 0.0) return null;
+    var v = g.uniforme(), s = ac.sigma || 0.0;
+    if (v < ph) return ac.niveau_haut + s * g.normale();
+    if (v < ph + pb) return Math.max(PLANCHER_EXTREME, ac.niveau_bas + s * g.normale());
+    return null;
+  }
   // Hors foule, la forme est celle du segment, recentrée sur le taux de la société (voir tirerTaux de
   // simulateur.py) ; sans forme (modèle d'avant D2), la gaussienne de l'étape C.
   function tirerTaux(g, fo, pz, mu, sp, md, forme, fs, uf) {
@@ -94,24 +106,34 @@
     mo.groupes.forEach(function (gr, ig) {
       var v = venusG[ig], present = v[0], gagner = v[1], c = soc[gr.chef], tChef = null;
       if (present) {
-        tChef = tirerTaux(g, fo, c.foule_z, c.mu, c.sp, m + d, fm, c.fs, uf);
+        tChef = tirerExtreme(g, c.extreme);
+        if (tChef === null) tChef = tirerTaux(g, fo, c.foule_z, c.mu, c.sp, m + d, fm, c.fs, uf);
         var avant = offres.length;
         poser(gr.chef, tChef);
         chefs.push(offres.length > avant ? offres[offres.length - 1] : null);
       } else chefs.push(null);
       gr.membres.forEach(function (j, jm) {
         if (!v[2][jm]) return;
-        var s = soc[j];
-        if (present && gagner) poser(j, tChef + s.ev_mu + s.ev_sigma * g.normale());
+        var s = soc[j], te = tirerExtreme(g, s.extreme);
+        if (te !== null) poser(j, te);
+        else if (present && gagner) poser(j, tChef + s.ev_mu + s.ev_sigma * g.normale());
         else { var pr = present ? s.avec : s.sans; poser(j, tirerTaux(g, fo, pr.foule_z, pr.mu, pr.sp, m + d, fm, pr.fs, uf)); }
       });
     });
     mo.seules.forEach(function (i, is) {
-      if (venusS[is]) { var s = soc[i]; poser(i, tirerTaux(g, fo, s.foule_z, s.mu, s.sp, m + d, fm, s.fs, uf)); }
+      if (venusS[is]) {
+        var s = soc[i], te = tirerExtreme(g, s.extreme);
+        poser(i, te !== null ? te : tirerTaux(g, fo, s.foule_z, s.mu, s.sp, m + d, fm, s.fs, uf));
+      }
     });
     var inc = mo.inconnues;
     for (var r = 0; r < k; r++) {
-      var t;
+      var t, tex = tirerExtreme(g, inc.extreme);
+      if (tex !== null) {
+        if (g.uniforme() < inc.eviction) { if (detail) evincees.push([-1 - r, borner(tex)]); continue; }
+        offres.push(borner(tex)); qui.push(-1 - r);
+        continue;
+      }
       if (fo !== null && fo !== undefined && g.uniforme() < logistique(inc.foule_z + uf)) t = tauxFoule(g, fo);
       else {
         var q = quantileInterpole(inc.quantiles, g.uniforme());

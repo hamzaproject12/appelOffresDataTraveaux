@@ -13,7 +13,7 @@ from __future__ import annotations
 import sqlite3
 from datetime import date
 
-from . import api_similaires, probables, rejeu, simulateur, taux
+from . import accompagnement, api_similaires, probables, rejeu, simulateur, taux
 
 TOP_SIMILAIRES = 20
 
@@ -119,6 +119,10 @@ def analyser(ref_annonce: str, lot: str | None, *, ouvrir_historique, chemin_his
         "individuelles": a["individuelles"],
         "taux": rendre_taux(tx),
     }
+    # Étape E : les sociétés à offres extrêmes (haute à ~1,19, basse à ~0,805). Elles ne cherchent pas
+    # à gagner, mais elles déplacent le prix de référence : le simulateur doit les déposer.
+    dossier["extremes"] = accompagnement.calculer(
+        mem, ctx, a["candidats"], limite, [s.unite for s in ctx.similaires])
     dossier["simulation"] = {"modele": simulateur.modele(dossier),
                              "aide": "statique/simulateur.js et copilote/simulateur.py, même graine = même résultat"}
     return dossier

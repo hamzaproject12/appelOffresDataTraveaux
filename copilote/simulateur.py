@@ -55,6 +55,7 @@ CLASSES_P = {"debut": 0.70, "pas": 0.005, "n": 120}      # histogramme du prix d
 PLANCHER = 0.82         # le point recommandé et la zone ne descendent jamais sous ce taux (réglable, simulation.json)
 ALERTE = 0.85           # sous ce taux : « proche du seuil d'offre anormalement basse » (décret 2-22-431 : −20 %)
 EPS_CHANCE = 1e-4       # la chance simulée est bornée à [ε, 1 − ε] avant la calibration logistique
+PLANCHER_EXTREME = 0.80  # décret 2-22-431 : une offre sous 0,80 est écartée d'office (étape E)
 
 
 # --------------------------------------------------------------------------- générateur commun
@@ -139,6 +140,28 @@ def taux_foule(g: "Generateur", fo: dict) -> float:
     return fo["bas"] + (k + 0.5) * (fo["haut"] - fo["bas"]) / n
 
 
+def tirer_extreme(g: "Generateur", ac: dict | None) -> float | None:
+    """Étape E : une offre extrême, ou None si la société n'en dépose pas (aucun tirage consommé).
+
+    Une société qui pose régulièrement ses offres à 1,19 ou à 0,805 ne suit pas la loi de son niveau
+    habituel : son offre est bimodale. On tire donc d'abord ce mode. Même opération, au même rang, dans
+    statique/simulateur.js (tirerExtreme) : pour une société sans offre extrême connue, rien n'est tiré
+    et la suite du hasard est inchangée (les cas de tests d'avant l'étape E restent valables)."""
+    if not ac:
+        return None
+    ph = float(ac.get("p_haut") or 0.0)
+    pb = float(ac.get("p_bas") or 0.0)
+    if ph + pb <= 0.0:
+        return None
+    v = g.uniforme()
+    s = float(ac.get("sigma") or 0.0)
+    if v < ph:
+        return float(ac["niveau_haut"]) + s * g.normale()
+    if v < ph + pb:
+        return max(PLANCHER_EXTREME, float(ac["niveau_bas"]) + s * g.normale())
+    return None
+
+
 def tirer_taux(g: "Generateur", fo: dict | None, pz: float, mu: float, sp: float, md: float,
                forme: dict | None = None, fs: float = 0.0, uf: float = 0.0) -> float:
     """Le taux d'une offre : dans la foule (posée sur l'estimation) ou autour du niveau habituel décalé de md.
@@ -218,7 +241,9 @@ def _scenario(g: Generateur, mo: dict, detail: bool = False):
         c = soc[gr["chef"]]
         t_chef = None
         if present:
-            t_chef = tirer_taux(g, fo, c["foule_z"], c["mu"], c["sp"], m + d, fm, c["fs"], uf)
+            t_chef = tirer_extreme(g, c.get("extreme"))
+            if t_chef is None:
+                t_chef = tirer_taux(g, fo, c["foule_z"], c["mu"], c["sp"], m + d, fm, c["fs"], uf)
             avant = len(offres)
             poser(gr["chef"], t_chef)
             chefs.append(offres[-1] if len(offres) > avant else None)
@@ -228,7 +253,10 @@ def _scenario(g: Generateur, mo: dict, detail: bool = False):
             if not vient:
                 continue
             s = soc[j]
-            if present and gagner:
+            te = tirer_extreme(g, s.get("extreme"))
+            if te is not None:
+                poser(j, te)
+            elif present and gagner:
                 poser(j, t_chef + s["ev_mu"] + s["ev_sigma"] * g.normale())
             else:
                 pr = s["avec"] if present else s["sans"]
@@ -236,9 +264,20 @@ def _scenario(g: Generateur, mo: dict, detail: bool = False):
     for i, vient in zip(mo["seules"], venus_s):
         if vient:
             s = soc[i]
-            poser(i, tirer_taux(g, fo, s["foule_z"], s["mu"], s["sp"], m + d, fm, s["fs"], uf))
+            te = tirer_extreme(g, s.get("extreme"))
+            poser(i, te if te is not None else
+                  tirer_taux(g, fo, s["foule_z"], s["mu"], s["sp"], m + d, fm, s["fs"], uf))
     inc = mo["inconnues"]
     for r in range(k):
+        te = tirer_extreme(g, inc.get("extreme"))
+        if te is not None:
+            if g.uniforme() < inc["eviction"]:
+                if detail:
+                    evincees.append((-1 - r, borner(te)))
+                continue
+            offres.append(borner(te))
+            qui.append(-1 - r)
+            continue
         if fo is not None and g.uniforme() < logistique(inc["foule_z"] + uf):
             t = taux_foule(g, fo)
         else:
@@ -591,6 +630,16 @@ def modele(dossier: dict, graine: int | None = None, scenarios: int = SCENARIOS,
     tx = dossier["taux"]
     conc = dossier["concurrents"]
     indice = {c["cle"]: k for k, c in enumerate(pr)}
+    ext = dossier.get("extremes") or {}
+    ext_soc = ext.get("societes") or {}
+
+    def _extreme(p: dict | None) -> dict | None:
+        """Le bloc d'offres extrêmes envoyé au tirage (étape E), ou None : rien n'est alors tiré."""
+        if not p or (float(p.get("p_haut") or 0.0) + float(p.get("p_bas") or 0.0)) <= 0.0:
+            return None
+        return {"p_haut": float(p["p_haut"]), "p_bas": float(p["p_bas"]),
+                "niveau_haut": float(p["niveau_haut"]), "niveau_bas": float(p["niveau_bas"]),
+                "sigma": float(p.get("sigma") or 0.012)}
     par_membre = {m["cle"]: (g, m) for g in tx["groupes"] for m in g["membres"]}
     societes = []
     for c in pr:
@@ -599,7 +648,8 @@ def modele(dossier: dict, graine: int | None = None, scenarios: int = SCENARIOS,
         s = {"cle": c["cle"], "nom": c["nom"], "p": float(c["p"]), "eviction": float(c["eviction"]["p"]),
              "mu": hf["mu"], "sigma": hf["sigma"], "mu_affiche": p["mu"],
              "foule_p": float((p.get("foule") or {}).get("p") or 0.0),
-             "q": 0.0, "ev_mu": 0.0, "ev_sigma": 0.0}
+             "q": 0.0, "ev_mu": 0.0, "ev_sigma": 0.0,
+             "extreme": _extreme(ext_soc.get(c["cle"]))}
         if c["cle"] in par_membre:
             g, m = par_membre[c["cle"]]
 
@@ -641,7 +691,10 @@ def modele(dossier: dict, graine: int | None = None, scenarios: int = SCENARIOS,
             "echelle": float(rs.get("forme_echelle", 1.0))},
         "inconnues": {**{k: v for k, v in hors.items() if k in ("quantiles", "moyenne", "sigma")},
                       "foule_p": float((seg.get("foule") or {}).get("p") or 0.0),
-                      "eviction": float(pr[0]["eviction"]["global"]) if pr else 0.1},
+                      "eviction": float(pr[0]["eviction"]["global"]) if pr else 0.1,
+                      # une société non identifiée dépose des offres extrêmes au niveau de référence
+                      "extreme": _extreme(ext.get("reference"))},
+        "extremes": {k: ext.get(k) for k in ("reglages", "reference", "attendu", "depuis")} if ext else None,
     }
 
 
