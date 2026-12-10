@@ -9,6 +9,10 @@ réveil, chaque nouveau PV trouvé. C'est la seule fenêtre sur ce qui se passe 
 
 Réglages (variables d'environnement) :
 
+    MAJ_ACTIVE=non    n'arme pas le planificateur du tout : aucune sonde, aucune mise à jour,
+                      le serveur sert la base en place. Valeurs acceptées : non, false, 0, off, no.
+                      Variable absente = comportement habituel. Mise à jour à la main :
+                      python planificateur.py --une-fois
     MAJ_AUTO=0        n'exécute rien, sonde le portail au démarrage et s'arrête là
     MAJ_HEURE=03:30   heure de la mise à jour, UTC (défaut 03:30 ; conseillé 11:00, le portail ne
                       répond pas la nuit depuis Railway)
@@ -212,7 +216,43 @@ def amorcer_donnees() -> None:
     dire(f"archive dépliée en {time.time() - debut:.0f} s — {extraits} extraits sur le volume")
 
 
+def maj_programmee() -> bool:
+    """Le planificateur doit-il s'armer ? MAJ_ACTIVE=non / false / 0 / off / no dit non.
+
+    Variable absente, on garde le comportement d'avant : personne n'est surpris par ce réglage.
+    """
+    brut = os.environ.get("MAJ_ACTIVE")
+    return brut is None or brut.strip().lower() not in {"non", "false", "0", "off", "no"}
+
+
+def arguments_maj() -> list[str]:
+    return ["--jours", os.environ.get("MAJ_JOURS", "45"),
+            "--fils", os.environ.get("MAJ_FILS", "2")]
+
+
+def une_fois() -> int:
+    """Une seule mise à jour, maintenant, puis on rend la main (python planificateur.py --une-fois).
+
+    Exactement le travail d'une journée du planificateur : amorçage du volume si besoin,
+    collecte avec ses essais, marque du jour, recalcul hebdomadaire des groupes.
+    """
+    dire("mise à jour lancée à la main (--une-fois)")
+    amorcer_donnees()
+    debut = time.time()
+    jour = datetime.now(timezone.utc).date().isoformat()
+    code, essais = essais_du_jour(lambda: appeler(*arguments_maj()), essais=essais_voulus())
+    noter(jour)
+    dire(f"mise à jour terminée en {(time.time() - debut) / 60:.0f} min, code {code}, {essais} essai(s)")
+    recalcul_hebdomadaire()
+    return code
+
+
 def tourner() -> None:
+    if not maj_programmee():
+        dire(f"planificateur désactivé (MAJ_ACTIVE={os.environ.get('MAJ_ACTIVE')!s}) — "
+             "la base en place reste servie")
+        dire("mise à jour à la main : python planificateur.py --une-fois")
+        return
     heure, minute = heure_voulue()
     base = os.environ.get("MAJ_BASE", "").strip() or "services"
     dire(f"planificateur en route — base « {base} », mise à jour à {heure:02d}:{minute:02d} UTC")
@@ -231,8 +271,7 @@ def tourner() -> None:
         dire("MAJ_AUTO=0 : aucune mise à jour automatique. Le planificateur s'arrête.")
         return
 
-    arguments = ["--jours", os.environ.get("MAJ_JOURS", "45"),
-                 "--fils", os.environ.get("MAJ_FILS", "2")]
+    arguments = arguments_maj()
 
     while True:
         maintenant = datetime.now(timezone.utc)
@@ -268,6 +307,8 @@ def tourner() -> None:
 
 if __name__ == "__main__":
     try:
+        if "--une-fois" in sys.argv[1:]:
+            raise SystemExit(une_fois())
         tourner()
     except KeyboardInterrupt:
         pass

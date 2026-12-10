@@ -1,6 +1,7 @@
 """Étape A2 : présence chez l'acheteur et calibration par segment, historique du nombre de concurrents, groupes
 en étoile, prévisions figées (suivi.py), planificateur, page d'analyse d'un AO alloti, REJEU-R (données simulées)."""
 import json
+import os
 import random
 import sqlite3
 import tempfile
@@ -358,6 +359,34 @@ class Planificateur(unittest.TestCase):
 
     def test_un_autre_echec_ne_relance_pas(self):
         self.assertEqual(self.essais([1, 0]), ((1, 1), []))
+
+    def test_maj_active_eteint_le_planificateur(self):
+        """MAJ_ACTIVE=non : rien ne part, pas même la sonde ; le serveur sert la base en place."""
+        for valeur in ("non", "NON", "false", "0", "off", "no", " non "):
+            with mock.patch.dict(os.environ, {"MAJ_ACTIVE": valeur}),                     mock.patch.object(planificateur, "dire"),                     mock.patch.object(planificateur, "amorcer_donnees") as amorce,                     mock.patch.object(planificateur, "appeler") as appel:
+                self.assertFalse(planificateur.maj_programmee(), valeur)
+                planificateur.tourner()
+            self.assertEqual((amorce.call_count, appel.call_count), (0, 0), valeur)
+
+    def test_sans_maj_active_le_comportement_ne_change_pas(self):
+        """Variable absente ou autre valeur : amorçage puis sonde, comme avant."""
+        for env in (None, "oui", "1"):
+            with mock.patch.dict(os.environ, {"MAJ_AUTO": "0"}):
+                os.environ.pop("MAJ_ACTIVE", None) if env is None else os.environ.update(MAJ_ACTIVE=env)
+                with mock.patch.object(planificateur, "dire"),                         mock.patch.object(planificateur, "amorcer_donnees") as amorce,                         mock.patch.object(planificateur, "appeler", return_value=0) as appel:
+                    self.assertTrue(planificateur.maj_programmee(), env)
+                    planificateur.tourner()
+                self.assertEqual(amorce.call_count, 1, env)
+                self.assertEqual([c.args for c in appel.call_args_list], [("--sonde",)], env)
+
+    def test_une_fois_fait_le_travail_d_une_journee(self):
+        """python planificateur.py --une-fois : une collecte, la marque du jour, les groupes."""
+        with mock.patch.dict(os.environ, {"MAJ_ACTIVE": "non"}),                 mock.patch.object(planificateur, "dire"),                 mock.patch.object(planificateur, "amorcer_donnees") as amorce,                 mock.patch.object(planificateur, "appeler", return_value=0) as appel,                 mock.patch.object(planificateur, "noter") as noter,                 mock.patch.object(planificateur, "recalcul_hebdomadaire") as groupes:
+            self.assertEqual(planificateur.une_fois(), 0)
+        self.assertEqual(amorce.call_count, 1)
+        self.assertEqual([c.args for c in appel.call_args_list], [tuple(planificateur.arguments_maj())])
+        self.assertEqual((noter.call_count, groupes.call_count), (1, 1))
+        self.assertIn("--une-fois", (ICI / "planificateur.py").read_text(encoding="utf-8"))
 
     def test_maj_quotidienne_renvoie_3_quand_la_sonde_echoue(self):
         texte = (ICI / "maj_quotidienne.py").read_text(encoding="utf-8")

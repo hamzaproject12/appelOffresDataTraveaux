@@ -92,3 +92,28 @@ page d'administration qui montre qui consulte quoi.
    Note juridique : au Maroc (loi 09-08) comme en Europe (RGPD), enregistrer le nom et l'activité
    de personnes identifiables demande de les en informer. C'est le rôle de la phrase affichée sur
    la page d'accueil. La retirer t'expose en cas de réclamation.
+
+
+7) ARRÊTER LA MISE À JOUR QUOTIDIENNE
+-------------------------------------
+   Le conteneur fait tourner deux processus : uvicorn (le site) et planificateur.py, qui
+   reconstruit la base une fois par jour. Cette reconstruction coûte cher en mémoire (pic à 2 Go).
+   Pour l'arrêter, sans toucher à ce que le site sert :
+
+        Variables -> MAJ_ACTIVE = non      puis REDÉPLOYER le service
+
+   Au démarrage, le journal dit alors :
+        [maj ...] planificateur désactivé (MAJ_ACTIVE=non) - la base en place reste servie
+   Aucune ligne « === MISE À JOUR TRAVAUX === » ne doit plus apparaître.
+   Variable absente ou toute autre valeur : comportement habituel, mise à jour chaque jour.
+
+   Mise à jour à la main, quand on veut rafraîchir la base (une fois, puis ça rend la main) :
+
+        python planificateur.py --une-fois        tout le travail d'une journée du planificateur
+                                                 (amorçage, collecte, base, groupes)
+        python maj_quotidienne.py --base travaux --jours 45 --fils 2    la collecte seule
+
+   Sur Railway : onglet du service -> ... -> Run command, ou « railway run » depuis le PC.
+   Ne pas mettre ce service en veille : mp-bots lui écrit par le réseau privé
+   (POST /api/v1/appels_ouverts), et un service endormi ne se réveille de façon fiable que sur
+   le trafic public — on perdrait les appels d'offres en cours.
