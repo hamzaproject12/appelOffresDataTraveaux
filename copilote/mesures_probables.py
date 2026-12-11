@@ -276,22 +276,9 @@ def _ajuster_suite(coefs, marches, pairs, impairs, y, annee, t0, ecrire) -> dict
         essais[s10 / 10] = _evaluer(prep, s10 / 10, None)["couverture"]
     coefs["dispersion"] = min(essais, key=lambda s: (abs(essais[s] - 0.80), s))
     print(f"  σ = {coefs['dispersion']} ({time.time() - t0:.0f} s)", flush=True)
-    grille = {}
-    for kk in (2, 4, 8, 15):
-        for sh10 in range(0, 10):
-            grille[(kk, sh10 / 10)] = _evaluer(prep, coefs["dispersion"], {"k": kk, "dispersion": sh10 / 10})
-    sans = _evaluer(prep, coefs["dispersion"], None)
-    # La couverture à ±1 point de 80 % d'abord (un premier essai à 76 % s'est révélé trop étroit sur 2026 et
-    # les REJEU), puis l'erreur moyenne la plus faible.
-    bons = [c for c, v in grille.items() if abs(v["couverture"] - 0.80) <= 0.01]
-    choix = (min(bons, key=lambda c: (grille[c]["ecart_moyen"], grille[c]["largeur"]))
-             if bons else min(grille, key=lambda c: abs(grille[c]["couverture"] - 0.8)))
-    coefs["historique"] = {"k": choix[0], "dispersion": choix[1]}
-    print(f"  historique k = {choix[0]}, σh = {choix[1]} : {grille[choix]} (sans : {sans})", flush=True)
-    coefs["ajuste_sur"]["historique"] = {
-        "sans": {k: round(v, 3) for k, v in sans.items()},
-        "avec": {k: round(v, 3) for k, v in grille[choix].items()},
-        "grille": {f"k={c[0]} sh={c[1]}": {k: round(v, 3) for k, v in g.items()} for c, g in grille.items()}}
+    reglage, detail = _ajuster_ancre(prep, coefs["dispersion"], t0=t0)
+    coefs["historique"] = reglage
+    coefs["ajuste_sur"]["historique"] = detail
     coefs["ajuste_sur"]["calibration_points"] = len(coefs["calibration"]["x"])
     coefs["origine"] = (f"régression logistique sur {len(y)} couples société × marché de {annee} "
                         f"({int(y.sum())} venues, {len(pairs)} marchés) ; calibration par segment, λ, σ et historique de "
@@ -663,9 +650,103 @@ def recaler(cache: str | None = None, n: int = 1500, ecrire: bool = True) -> dic
     return t
 
 
+# --------------------------------------------------------------------------- ancre de l'acheteur
+
+GRILLE_K = (2, 4, 8, 15, 25)
+GRILLE_SH = tuple(i / 10 for i in range(10))
+GRILLE_TAILLE = (0.0, 0.2, 0.35, 0.5, 0.75, 1.0, 1.5)
+GRILLE_RECENCE = (0, 180, 365, 550, 730, 1100)
+DEPART_ANCRE = {"k": 8, "dispersion": 0.5, "taille": 0.0, "recence": 0}
+
+
+def _choisir_ancre(grille: dict) -> tuple:
+    """Même critère qu'à l'étape A2 : la couverture de la fourchette 80 % à ±1 point d'abord (un premier
+    essai à 76 % s'était révélé trop étroit sur 2026 et les REJEU), puis l'erreur moyenne la plus faible,
+    puis la fourchette la plus étroite."""
+    bons = [c for c, v in grille.items() if abs(v["couverture"] - 0.80) <= 0.01]
+    if bons:
+        return min(bons, key=lambda c: (grille[c]["ecart_moyen"], grille[c]["largeur"]))
+    return min(grille, key=lambda c: abs(grille[c]["couverture"] - 0.8))
+
+
+def _ajuster_ancre(prep: list[dict], dispersion: float, depart: dict | None = None,
+                   t0: float | None = None) -> tuple[dict, dict]:
+    """k, σ_h, a (`taille`) et τ (`recence`) de l'ancre de l'acheteur, sur `prep` (des marchés que la
+    régression des coefficients n'a pas vus).
+
+    Balayage en trois temps — les 2 100 combinaisons de la grille complète coûteraient des heures :
+    a et τ à k et σ_h figés, puis k et σ_h à a et τ retenus, puis a et τ une seconde fois. Chaque temps
+    part du réglage retenu au précédent, et le critère ne peut que s'améliorer."""
+    t0 = t0 or time.time()
+    vu: dict = {}
+
+    def essai(r: dict | None) -> dict:
+        cle = None if r is None else (r["k"], r["dispersion"], r.get("taille", 0.0), r.get("recence", 0))
+        if cle not in vu:
+            vu[cle] = _evaluer(prep, dispersion, r)
+        return vu[cle]
+
+    courant = {**DEPART_ANCRE, **(depart or {})}
+    etapes = []
+    for tour, quoi in (("a et τ", "poids"), ("k et σh", "melange"), ("a et τ (2)", "poids")):
+        grille = {}
+        if quoi == "poids":
+            for a in GRILLE_TAILLE:
+                for tau in GRILLE_RECENCE:
+                    grille[(courant["k"], courant["dispersion"], a, tau)] = essai(
+                        {**courant, "taille": a, "recence": tau})
+        else:
+            for kk in GRILLE_K:
+                for sh in GRILLE_SH:
+                    grille[(kk, sh, courant["taille"], courant["recence"])] = essai(
+                        {**courant, "k": kk, "dispersion": sh})
+        c = _choisir_ancre(grille)
+        courant = {"k": c[0], "dispersion": c[1], "taille": c[2], "recence": c[3]}
+        etapes.append({"tour": tour, "retenu": dict(courant),
+                       **{k: round(v, 4) for k, v in grille[c].items()}})
+        print(f"  ancre, {tour} : {courant} -> {grille[c]} ({time.time() - t0:.0f} s)", flush=True)
+    sans = essai(None)
+    plat = essai({**courant, "taille": 0.0, "recence": 0})
+    detail = {"sans": {k: round(v, 3) for k, v in sans.items()},
+              "non_conditionnelle": {k: round(v, 3) for k, v in plat.items()},
+              "avec": {k: round(v, 3) for k, v in essai(courant).items()},
+              "etapes": etapes,
+              "grille": {f"k={c[0]} sh={c[1]} a={c[2]} tau={c[3]}": {k: round(v, 3) for k, v in g.items()}
+                         for c, g in vu.items() if c is not None}}
+    print(f"  ancre : sans {sans} | a=0 τ=0 {plat} | retenue {detail['avec']}", flush=True)
+    return courant, detail
+
+
+def ancre(cache: str | None = None, annee: str = "2025", n: int = 1200, graine: int = 0,
+          ecrire: bool = True) -> dict:
+    """Règle la seule ancre de l'historique de l'acheteur sur les marchés IMPAIRS de `annee`, ceux que la
+    régression des coefficients n'a pas vus : même échantillon et même critère que `ajuster`, sans refaire
+    la régression ni la calibration. Écrit `historique` dans probables.json.
+
+    Le balayage part du réglage déjà écrit (il l'affine) ; `non_conditionnelle` dans le détail est donc
+    mesurée à ce σ_h, pas à celui de l'étape A2. Les deux départs — celui de A2 (k = 8, σ_h = 0,5) et le
+    réglage retenu — ont donné le même point d'arrivée le 11/12/2026 : c'est un point fixe."""
+    coefs = probables.charger_coefficients()
+    marches = _marches_ajustement(annee, n, graine, cache)
+    impairs = marches[1::2]
+    prep = _preparer_compte(impairs, coefs)
+    reglage, detail = _ajuster_ancre(prep, coefs.get("dispersion", 0.0),
+                                     depart=coefs.get("historique"))
+    sortie = {**reglage, "ajuste_sur": {"annee": annee, "marches": len(impairs), "hors_echantillon": True,
+                                        "appris_jusqu_au": f"{annee}-12-31", **detail}}
+    if ecrire:
+        with open(probables.FICHIER, encoding="utf-8") as f:
+            tout = json.load(f)
+        tout["historique"] = sortie
+        with open(probables.FICHIER, "w", encoding="utf-8") as f:
+            json.dump(tout, f, ensure_ascii=False, indent=2)
+            f.write("\n")
+    return sortie
+
+
 def main(argv: list[str]) -> int:
     p = argparse.ArgumentParser(prog="python -m copilote.mesures_probables")
-    p.add_argument("commande", choices=("ajuster", "mesurer", "rejeux", "tout", "recaler"))
+    p.add_argument("commande", choices=("ajuster", "mesurer", "rejeux", "tout", "recaler", "ancre"))
     p.add_argument("--annee")
     p.add_argument("--n", type=int)
     p.add_argument("--graine", type=int, default=None)
@@ -673,6 +754,10 @@ def main(argv: list[str]) -> int:
     a = p.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if a.commande == "ancre":
+        print(json.dumps(ancre(a.cache, a.annee or "2025", a.n or 1200, a.graine or 0),
+                         ensure_ascii=False, indent=2))
+        return 0
     if a.commande == "recaler":
         print(json.dumps(recaler(a.cache, a.n or 1500), ensure_ascii=False, indent=2))
         return 0

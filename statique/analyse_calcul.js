@@ -9,7 +9,8 @@
  *   distribution(ps, λ, σ, δ) la même avec un effet commun u = δ + σ·x − σ²/2, x ~ N(0, 1), ajouté à la
  *                             note logistique de chaque société et à log λ : moyenne sur 9 valeurs de u
  *                             (quadrature de Gauss-Hermite). δ vient de l'historique de l'acheteur
- *                             (probables.corriger_par_historique) et reste fixe quand on modifie la liste ;
+ *                             (probables.corriger_par_historique, qui pèse ses marchés par leur taille et
+ *                             leur âge) et reste fixe quand on modifie la liste : il n'est pas recalculé ici ;
  *   esperance(ps, λ, σ, δ)    l'espérance de distribution(ps, λ, σ, δ), sans la convolution ;
  *   recaler(ps, λ, σ, δ, t)   étape C2 : δ' = δ + ajout(m), σ' = σ × facteur(m), m = esperance(ps, λ, σ, δ),
  *                             interpolés en log m dans la table t (probables.recaler) ; recalculé quand on

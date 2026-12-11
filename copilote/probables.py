@@ -58,6 +58,12 @@ T = exp((1 − w)·log M + w·log H), w = n / (n + k). Le décalage δ de l'effe
 est choisi pour que l'espérance de la loi vaille T, et σ' = (1 − w)·σ + w·σ_h : plus l'acheteur a
 d'historique, plus la loi se resserre autour de lui. k et σ_h sont ajustés avec les coefficients.
 δ et σ' voyagent dans le dossier : le navigateur les garde quand on décoche une société.
+Ses marchés ne se valent pas : le nombre de soumissionnaires dépend surtout de la taille du marché (la
+classe de qualification exigée) et il bouge d'une année sur l'autre. Chaque marché de l'acheteur pèse donc
+exp(−|log(son estimation / celle de l'AO)| / a) × exp(−son âge en jours / τ) ; H est la médiane pondérée
+et n l'effectif pondéré, si bien qu'un acheteur dont tous les marchés sont d'une autre taille ou anciens
+compte moins. a (`taille`) et τ (`recence`) sont réglés avec k et σ_h ; a = 0 et τ = 0 redonnent l'ancre
+non conditionnelle (python -m copilote.mesures_probables ancre).
 """
 from __future__ import annotations
 
@@ -655,25 +661,81 @@ def recaler(ps: list[float], lam: float, dispersion: float, decalage: float, tab
     return {"decalage": decalage + a, "dispersion": dispersion * f, "prevu": m, "ajout": a, "facteur": f}
 
 
-def historique_acheteur(mem: Memoire, ctx: Contexte) -> list[int]:
-    """Le nombre de sociétés de chaque marché visible de l'acheteur, dans la famille de l'AO (3 ans)."""
+def historique_acheteur(mem: Memoire, ctx: Contexte) -> list[tuple[int, float, int]]:
+    """Pour chaque marché visible de l'acheteur dans la famille de l'AO (3 ans) : son nombre de sociétés,
+    son écart de taille |log(estimation du marché / estimation de l'AO)| (0,0 si l'une des deux manque)
+    et son âge en jours. Les deux derniers servent à pondérer les marchés (corriger_par_historique) : les
+    réglages ne sont pas appliqués ici, pour qu'une mesure puisse les balayer sans relire la base."""
     if not ctx.famille:
         return []
-    return [len(mem.presents[i]) for i in acheteur_unites(mem, ctx, REGLAGES["fenetre_historique"])
-            if mem.famille[i] == ctx.famille and mem.presents[i]]
+    log_ao = math.log(ctx.estimation) if ctx.estimation else None
+    sortie = []
+    for i in acheteur_unites(mem, ctx, REGLAGES["fenetre_historique"]):
+        if mem.famille[i] != ctx.famille or not mem.presents[i]:
+            continue
+        est = mem.unites[i].estimation
+        ecart = abs(math.log(est) - log_ao) if (log_ao is not None and est) else 0.0
+        sortie.append((len(mem.presents[i]), ecart, max(0, ctx.jour - mem.jours[i])))
+    return sortie
 
 
-def corriger_par_historique(ps: list[float], lam: float, dispersion: float, nombres: list[int],
+def poids_historique(nombres: list, reglage: dict | None) -> list[tuple[int, float]]:
+    """(nombre, poids) de chaque marché de l'acheteur : exp(−écart de taille / a) × exp(−âge / τ).
+
+    a = `taille` et τ = `recence` dans le réglage ; 0 (ou absent) désactive le terme, ce qui redonne
+    l'ancre non conditionnelle de l'étape A2. Un nombre nu (ancien format) pèse 1."""
+    a = float((reglage or {}).get("taille") or 0.0)
+    tau = float((reglage or {}).get("recence") or 0.0)
+    sortie = []
+    for x in nombres:
+        if isinstance(x, (int, float)):
+            sortie.append((int(x), 1.0))
+            continue
+        nb, ecart, age = int(x[0]), float(x[1]), float(x[2])
+        p = 1.0
+        if a > 0:
+            p *= math.exp(-ecart / a)
+        if tau > 0:
+            p *= math.exp(-age / tau)
+        sortie.append((nb, p))
+    return sortie
+
+
+def mediane_ponderee(couples: list[tuple[int, float]]) -> float | None:
+    """La plus petite valeur dont le poids cumulé atteint la moitié du poids total (la médiane simple
+    quand tous les poids valent 1, à la convention près sur un effectif pair)."""
+    couples = [(v, p) for v, p in couples if p > 0]
+    if not couples:
+        return None
+    couples.sort()
+    total = sum(p for _, p in couples)
+    cumul = 0.0
+    for v, p in couples:
+        cumul += p
+        if cumul >= total / 2:
+            return float(v)
+    return float(couples[-1][0])
+
+
+def corriger_par_historique(ps: list[float], lam: float, dispersion: float, nombres: list,
                             reglage: dict | None) -> dict:
     """δ et σ' (voir l'en-tête) : l'espérance de la loi est ramenée vers le nombre médian de concurrents
-    des marchés de l'acheteur de la même famille, d'autant plus qu'il en a."""
+    des marchés de l'acheteur de la même famille, d'autant plus qu'il en a.
+
+    Les marchés sont pondérés par leur écart de taille et leur âge (poids_historique) : l'ancre devient
+    celle des marchés comparables de l'acheteur, et `n` l'effectif pondéré."""
     m0 = esperance(ps, lam, dispersion)
-    sortie = {"n": len(nombres), "mediane": float(statistics.median(nombres)) if nombres else None,
+    couples = poids_historique(nombres, reglage)
+    bruts = [v for v, _ in couples]
+    n_eff = sum(p for _, p in couples)
+    sortie = {"n": round(n_eff, 3), "n_marches": len(bruts),
+              "mediane": mediane_ponderee(couples),
+              "mediane_simple": float(statistics.median(bruts)) if bruts else None,
               "poids": 0.0, "esperance_modele": m0, "cible": m0, "decalage": 0.0, "dispersion": dispersion,
-              "derniers": nombres[-12:]}
-    if not reglage or not nombres or m0 <= 0:
+              "derniers": bruts[-12:]}
+    if not reglage or not bruts or m0 <= 0 or n_eff <= 0:
         return sortie
-    w = len(nombres) / (len(nombres) + float(reglage["k"]))
+    w = n_eff / (n_eff + float(reglage["k"]))
     h = max(1.0, sortie["mediane"])
     cible = math.exp((1 - w) * math.log(m0) + w * math.log(h))
     s2 = (1 - w) * dispersion + w * float(reglage["dispersion"])

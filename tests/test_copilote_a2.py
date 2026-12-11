@@ -1,6 +1,7 @@
 """Étape A2 : présence chez l'acheteur et calibration par segment, historique du nombre de concurrents, groupes
 en étoile, prévisions figées (suivi.py), planificateur, page d'analyse d'un AO alloti, REJEU-R (données simulées)."""
 import json
+import math
 import os
 import random
 import sqlite3
@@ -122,9 +123,49 @@ class HistoriqueDuNombre(unittest.TestCase):
 
     def test_historique_de_l_acheteur_par_famille_et_coupure(self):
         mem, ctx = memoire_acheteur()
-        self.assertEqual(probables.historique_acheteur(mem, ctx), [3, 2, 2, 2, 1])     # les 5 pistes
+        h = probables.historique_acheteur(mem, ctx)
+        self.assertEqual([nb for nb, _, _ in h], [3, 2, 2, 2, 1])                      # les 5 pistes
+        self.assertEqual([e for _, e, _ in h], [0.0] * 5)              # pas d'estimation sur l'AO
+        self.assertTrue(all(0 < age <= 3 * 365 for _, _, age in h))
         ctx.n = 2
-        self.assertEqual(probables.historique_acheteur(mem, ctx), [3, 2])
+        self.assertEqual([nb for nb, _, _ in probables.historique_acheteur(mem, ctx)], [3, 2])
+
+    def test_ecart_de_taille_mesure_en_log(self):
+        mem, ctx = memoire_acheteur()                                  # tous les marchés estimés à 100
+        ctx.estimation = 300.0
+        h = probables.historique_acheteur(mem, ctx)
+        for _, ecart, _ in h:
+            self.assertAlmostEqual(ecart, math.log(3), places=6)
+
+    def test_poids_par_taille_et_recence(self):
+        nombres = [(10, 0.0, 0), (20, math.log(3), 0), (30, 0.0, 365)]
+        self.assertEqual(probables.poids_historique(nombres, None), [(10, 1.0), (20, 1.0), (30, 1.0)])
+        self.assertEqual(probables.poids_historique([7, 8], {"taille": 0.5}), [(7, 1.0), (8, 1.0)])
+        p = dict(probables.poids_historique(nombres, {"taille": 0.5, "recence": 365}))
+        self.assertAlmostEqual(p[10], 1.0)
+        self.assertAlmostEqual(p[20], math.exp(-math.log(3) / 0.5))
+        self.assertAlmostEqual(p[30], math.exp(-1.0))
+        self.assertLess(p[20], p[10])
+
+    def test_mediane_ponderee(self):
+        self.assertIsNone(probables.mediane_ponderee([]))
+        self.assertEqual(probables.mediane_ponderee([(5, 1.0), (9, 1.0), (7, 1.0)]), 7.0)
+        # Le marché de taille voisine (poids 1) l'emporte sur deux marchés lointains (poids 0,1).
+        self.assertEqual(probables.mediane_ponderee([(40, 0.1), (12, 1.0), (45, 0.1)]), 12.0)
+
+    def test_ancre_conditionnelle_vise_les_marches_comparables(self):
+        # Même acheteur : 2 marchés de la taille de l'AO à 12 sociétés, 6 bien plus gros à 40.
+        nombres = [(12, 0.0, 30), (12, 0.0, 60)] + [(40, math.log(8), 400)] * 6
+        r = {"k": 4, "dispersion": 0.3}
+        plat = probables.corriger_par_historique(self.PS, 1.0, 0.7, nombres, r)
+        pond = probables.corriger_par_historique(self.PS, 1.0, 0.7, nombres,
+                                                 {**r, "taille": 0.5, "recence": 365})
+        self.assertEqual((plat["mediane"], plat["n"]), (40.0, 8))
+        self.assertEqual(pond["mediane"], 12.0)
+        self.assertLess(pond["n"], plat["n"])                          # effectif pondéré
+        self.assertLess(pond["cible"], plat["cible"])
+        self.assertEqual(pond["mediane_simple"], 40.0)                 # l'ancienne ancre reste lisible
+        self.assertEqual(pond["n_marches"], 8)
 
     def test_copie_numpy_de_l_ajustement(self):
         rng = random.Random(5)

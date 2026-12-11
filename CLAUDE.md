@@ -161,6 +161,9 @@ de donner un avis.
   approximative) ; tranche 1,02–1,05 de la fidélité (+2,05 points, bande de foule 0,97–1,05 à réessayer) ;
   calibration des tranches de chance hautes ; critère de comparaison à la règle fixe (gain moyen par marché plutôt
   que dirhams totaux, où une cinquantaine de marchés décident de tout). Tout se règle sur 2025, se mesure sur 2026.
+  S'y ajoute (11/12/2026) la pondération par la taille dans l'ancre de l'acheteur : mesurée, bonne sur le
+  sous-ensemble visé, écartée parce qu'elle élargit la fourchette partout — à reprendre avec un critère qui
+  pèse les gros marchés (rapports/copilote_ancre_acheteur.md).
 - [x] E Sociétés à offres extrêmes (10/12/2026) : les offres posées à ~1,19 ou ~0,805 ne cherchent pas à gagner, elles
   déplacent le prix de référence. Mesuré : 14,45 % des offres sont hautes (> 1,10, niveau médian 1,1772), 2,62 % basses
   (< 0,90, médiane 0,8050, dont 44 % entre 0,8000 et 0,8051 — juste au-dessus du seuil légal) ; 57,9 % des marchés en
@@ -175,5 +178,22 @@ de donner un avis.
   concurrents où offrir au plancher gagne 95 % du temps). Rapport : rapports/copilote_etape_E.md (§ 7 FEU VERT, § 8 suites).
   Mesures : `python -m copilote.mesures_accompagnement {decrire|stabilite|fenetre}` et
   `python -m copilote.mesures_simulation mesurer --n 200 [--sans-extremes]`.
+- [x] Ancre du nombre de concurrents conditionnée (11/12/2026) : correctif du défaut n° 1 de l'examen de l'AO
+  réel 1064435 (27 concurrents probables annoncés contre ~14 réels). L'ancre de l'acheteur était la médiane
+  **inconditionnelle** de ses marchés de la famille sur 3 ans ; ses marchés pèsent maintenant
+  `exp(−|log(estimation du marché / de l'AO)| / a) × exp(−âge / τ)`, l'ancre est la médiane pondérée et n
+  l'effectif pondéré. `a = 0` et `τ = 0` redonnent l'ancre A2 au chiffre près. Réglé sur les 600 marchés
+  impairs de 2025 : **τ = 365 jours, a = 0**, k = 8, σ_h = 0,4 (erreur moyenne 5,845 → 5,817). Mesuré sur
+  2026, deux échantillons de 500 marchés : erreur 5,180 → 5,174 et 5,93 → 5,83, couverture 0,846 → 0,834 et
+  0,776 → 0,780. Sur l'AO 1064435 : 27 → **23 probables**, moyenne 30,6 → 26,3, fourchette [15 ; 47] → [13 ; 42].
+  **Terme de taille mesuré mais NON adopté** (a = 0,35) : +6 points de couverture sur le sous-ensemble visé
+  (acheteurs dont l'historique est d'une autre taille, 0,763 → 0,826) mais fourchette élargie de 1,8 à 2,5 points
+  partout et erreur moyenne en recul sur un des deux échantillons. Le mécanisme reste dans le code, piloté par
+  le réglage → point ouvert de D3. **À retenir : le biais dominant est inverse** — sur 500 marchés de 2026 le
+  modèle sous-prévoit deux fois plus souvent qu'il ne sur-prévoit (10,2 % contre 5,2 % hors fourchette) et la
+  tranche à 16 soumissionnaires et plus reste à 46 % de couverture ; l'AO 1064435 est dans la minorité
+  sur-prévue, l'ancre n'est pas le levier du biais principal.
+  Rapports : rapports/analyse_ao_1064435.md (l'examen, 5 défauts chiffrés) et rapports/copilote_ancre_acheteur.md.
+  Mesure : `python -m copilote.mesures_probables ancre [--cache fichier.pkl]`.
 - [ ] Finitions et déploiement (remettre COPILOTE_CODE_EXIGE et COPILOTE_PRIVE, page d'analyse à 390 px, journal)
 (Cocher ici à la fin de chaque étape validée.)

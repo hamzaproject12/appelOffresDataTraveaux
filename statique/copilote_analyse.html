@@ -491,10 +491,17 @@ function blocCompte() {
 
 function blocHistoriqueAcheteur() {
   const h = D.concurrents.historique;
-  if (!h || !h.n) return '<p class="compte__origine">Aucun marché de l’acheteur dans cette famille sur 3 ans : le nombre vient du seul modèle.</p>';
-  return `<p class="compte__origine">Historique de l’acheteur : <b>${h.n}</b> marché(s) de la même famille sur 3 ans, médiane
-    <b>${nf1.format(h.mediane)}</b> sociétés (derniers : ${h.derniers.join(', ')}). Poids ${pct(h.poids)} : l’espérance du modèle,
-    ${nf1.format(h.esperance_modele)}, est ramenée à ${nf1.format(h.cible)}.</p>`;
+  const nm = h && (h.n_marches != null ? h.n_marches : h.n);
+  if (!h || !nm) return '<p class="compte__origine">Aucun marché de l’acheteur dans cette famille sur 3 ans : le nombre vient du seul modèle.</p>';
+  // Les marchés de l'acheteur ne se valent pas : un marché d'une autre taille (autre classe de
+  // qualification) ou ancien pèse moins. D'où un effectif pondéré et une médiane pondérée.
+  const simple = h.mediane_simple != null && Math.abs(h.mediane_simple - h.mediane) > 1e-9
+    ? ` <span class="doux">(sans pondération : <s>${nf1.format(h.mediane_simple)}</s>)</span>` : '';
+  const eff = h.n != null && Math.abs(h.n - nm) > 0.05
+    ? `, effectif pesé par la taille et l’âge <b>${nf1.format(h.n)}</b>` : '';
+  return `<p class="compte__origine">Historique de l’acheteur : <b>${nm}</b> marché(s) de la même famille sur 3 ans${eff},
+    médiane <b>${nf1.format(h.mediane)}</b> sociétés${simple} (derniers : ${h.derniers.join(', ')}).
+    Poids ${pct(h.poids)} : l’espérance du modèle, ${nf1.format(h.esperance_modele)}, est ramenée à ${nf1.format(h.cible)}.</p>`;
 }
 
 function explication(c) {
